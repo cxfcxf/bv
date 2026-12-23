@@ -85,7 +85,7 @@ fun MainScreen(
         }
     }
 
-    val onFocusToContent: () -> Unit = {
+    val requestSectionTop: () -> Unit = {
         when (selectedDrawerItem) {
             LeftNaviItem.Home -> mainFocusRequester.requestFocus()
             LeftNaviItem.UGC -> ugcFocusRequester.requestFocus()
@@ -97,9 +97,16 @@ fun MainScreen(
         }
     }
 
+    // 从侧栏进入内容区时，内容区的 focusRestorer 会把第一次请求改到上次的卡片上；
+    // 焦点进到内容区以后不再拦截，所以第二次请求才会真正落到标签栏
+    val focusSectionTop: () -> Unit = {
+        requestSectionTop()
+        requestSectionTop()
+    }
+
     LaunchedEffect(Unit) {
         runCatching {
-            onFocusToContent()
+            focusSectionTop()
         }.onFailure {
             logger.fException(it) { "request default focus requester failed" }
         }
@@ -108,7 +115,7 @@ fun MainScreen(
     LaunchedEffect(pendingFocusItem) {
         if (pendingFocusItem == null) return@LaunchedEffect
         withFrameNanos { }
-        runCatching { onFocusToContent() }
+        runCatching { focusSectionTop() }
         pendingFocusItem = null
     }
 
@@ -156,6 +163,7 @@ fun MainScreen(
             onOpenSettings = {
                 context.startActivity(Intent(context, SettingsActivity::class.java))
             },
+            onFocusToTabs = focusSectionTop,
             onFocusToContent = { contentFocusRequester.requestFocus() },
             onShowUserPanel = { showUserPanel = true },
             onLogin = {

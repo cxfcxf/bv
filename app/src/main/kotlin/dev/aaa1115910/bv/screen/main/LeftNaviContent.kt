@@ -55,7 +55,8 @@ val LeftNaviWidth = 48.dp
 
 /**
  * 左侧导航栏。只显示图标，宽度固定，获得焦点时也不展开。
- * 从内容区按左键时落在同一高度的图标上（标签栏 -> 头像），按右键回到原来的位置
+ * 从内容区按左键时落在同一高度的图标上（标签栏 -> 头像）。
+ * 按右键时，头像 -> 标签栏，其余图标回到内容区原来的位置
  */
 @Composable
 fun LeftNaviContent(
@@ -66,9 +67,11 @@ fun LeftNaviContent(
     onLeftNaviItemChanged: (LeftNaviItem) -> Unit,
     onOpenSettings: () -> Unit,
     onShowUserPanel: () -> Unit,
+    onFocusToTabs: () -> Unit,
     onFocusToContent: () -> Unit,
     onLogin: () -> Unit
 ) {
+    var avatarFocused by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -79,7 +82,9 @@ fun LeftNaviContent(
             .onPreviewKeyEvent { keyEvent ->
                 when (keyEvent.key) {
                     Key.DirectionRight -> {
-                        if (keyEvent.isKeyDown()) onFocusToContent()
+                        if (keyEvent.isKeyDown()) {
+                            if (avatarFocused) onFocusToTabs() else onFocusToContent()
+                        }
                         true
                     }
 
@@ -91,6 +96,7 @@ fun LeftNaviContent(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         NavEntry(
+            modifier = Modifier.onFocusChanged { avatarFocused = it.hasFocus },
             icon = if (!isLogin) Icons.Default.AccountCircle else null,
             avatarUrl = if (isLogin) avatar else null,
             label = if (isLogin) "我" else "登录",
@@ -202,6 +208,7 @@ private fun LeftNaviContentPreview() {
             onLeftNaviItemChanged = {},
             onOpenSettings = {},
             onShowUserPanel = {},
+            onFocusToTabs = {},
             onFocusToContent = {},
             onLogin = {},
         )
