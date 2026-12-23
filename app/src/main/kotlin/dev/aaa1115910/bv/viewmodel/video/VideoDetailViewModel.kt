@@ -196,7 +196,7 @@ class VideoDetailViewModel(
             }
 
             runCatching {
-                videoInfoRepository.loadVideoDetail(aid, Prefs.apiType)
+                videoInfoRepository.loadVideoDetail(aid, Prefs.apiType, prefetchPlayData = true)
             }.onFailure { e ->
                 handleLoadFailure(e, aid)
             }

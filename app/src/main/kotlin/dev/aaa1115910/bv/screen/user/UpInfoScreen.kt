@@ -1,7 +1,6 @@
 package dev.aaa1115910.bv.screen.user
 
 import android.app.Activity
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -105,7 +104,7 @@ fun UpSpaceScreen(
                             ),
                             color = Color.White.copy(alpha = 0.6f)
                         )
-                        AnimatedVisibility(visible = upInfoViewModel.noMore) {
+                        if (upInfoViewModel.noMore) {
                             Text(
                                 text = stringResource(R.string.load_data_no_more),
                                 color = Color.White.copy(alpha = 0.6f)

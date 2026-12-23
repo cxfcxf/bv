@@ -1,6 +1,7 @@
 package dev.aaa1115910.bv.component.videocard
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,13 +28,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import dev.aaa1115910.biliapi.entity.live.LiveRoom
+import dev.aaa1115910.bv.util.ImageSize
+import dev.aaa1115910.bv.util.resizedImageUrl
 import dev.aaa1115910.bv.util.toWanString
 import dev.aaa1115910.bv.ui.theme.LocalFocusColor
 
@@ -45,7 +45,7 @@ fun LiveRoomCard(
 ) {
     var cardFocused by remember { mutableStateOf(false) }
     val pinkBg = LocalFocusColor.current.copy(alpha = 0.35f)
-    val shape = MaterialTheme.shapes.large
+    val shape = RoundedCornerShape(10.dp)
 
     Column(
         modifier = modifier
@@ -58,23 +58,19 @@ fun LiveRoomCard(
             }
             .padding(6.dp)
     ) {
-        Card(
-            onClick = onClick,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1.6f)
-                .onFocusChanged { cardFocused = it.hasFocus },
-            shape = CardDefaults.shape(MaterialTheme.shapes.large),
-            scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f),
-            border = CardDefaults.border(
-                focusedBorder = Border.None,
-                pressedBorder = Border.None
-            ),
+                .aspectRatio(16 / 9f)
+                .onFocusChanged { cardFocused = it.hasFocus }
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color.White.copy(alpha = 0.06f))
+                .clickable(interactionSource = null, indication = null, onClick = onClick)
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 AsyncImage(
                     modifier = Modifier.fillMaxSize(),
-                    model = room.cover,
+                    model = room.cover.resizedImageUrl(ImageSize.SmallVideoCardCover),
                     contentDescription = null,
                     contentScale = ContentScale.Crop
                 )

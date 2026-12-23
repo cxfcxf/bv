@@ -1,8 +1,5 @@
 package dev.aaa1115910.bv.component.controllers
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,11 +51,7 @@ fun RelatedVideosController(
             .focusRequester(focusRequester),
         contentAlignment = Alignment.Center
     ) {
-        AnimatedVisibility(
-            visible = show,
-            enter = fadeIn(),
-            exit = fadeOut()
-        ) {
+        if (show) {
             // 使用 Box 包裹 VideosRow 并应用背景
             Box(
                 modifier = Modifier

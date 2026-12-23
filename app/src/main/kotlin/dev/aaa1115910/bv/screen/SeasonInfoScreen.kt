@@ -3,8 +3,6 @@ package dev.aaa1115910.bv.screen
 import android.app.Activity
 import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -495,10 +493,7 @@ fun SeasonCover(
 ) {
     val isPreview = LocalInspectionMode.current
     var hasFocus by remember { mutableStateOf(false) }
-    val coverBottomTipHeight by animateDpAsState(
-        targetValue = if (hasFocus && seasonCount != 0) 28.dp else 0.dp,
-        label = "Cover bottom tip height"
-    )
+    val coverBottomTipHeight = if (hasFocus && seasonCount != 0) 28.dp else 0.dp
 
     Card(
         modifier = modifier.onFocusChanged { hasFocus = it.hasFocus },
@@ -864,10 +859,6 @@ fun SeasonEpisodeRow(
     val focusRequester = remember { FocusRequester() }
     var hasFocus by remember { mutableStateOf(false) }
     val titleColor = if (hasFocus) Color.White else Color.White.copy(alpha = 0.6f)
-    val titleFontSize by animateFloatAsState(
-        targetValue = if (hasFocus) 30f else 14f,
-        label = "title font size"
-    )
 
     var showEpisodesDialog by remember { mutableStateOf(false) }
 
@@ -879,7 +870,7 @@ fun SeasonEpisodeRow(
         Text(
             modifier = Modifier.padding(start = 50.dp),
             text = title,
-            fontSize = titleFontSize.sp,
+            fontSize = 20.sp,
             color = titleColor
         )
 

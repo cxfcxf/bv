@@ -1,0 +1,17 @@
+# 安装时即预编译这些代码，否则首次滚动、首次打开页面都在边解释边运行，会明显卡顿。
+# 规则在构建时由 AGP 按混淆结果改写。
+HSPLdev/aaa1115910/**;->**(**)**
+Ldev/aaa1115910/**;
+HSPLandroidx/compose/**;->**(**)**
+Landroidx/compose/**;
+HSPLandroidx/tv/**;->**(**)**
+Landroidx/tv/**;
+HSPLandroidx/lifecycle/**;->**(**)**
+HSPLandroidx/activity/**;->**(**)**
+HSPLandroidx/collection/**;->**(**)**
+HSPLcoil/**;->**(**)**
+HSPLkotlin/**;->**(**)**
+HSPLkotlinx/coroutines/**;->**(**)**
+HSPLokio/**;->**(**)**
+HSPLokhttp3/**;->**(**)**
+HSPLandroidx/media3/**;->**(**)**

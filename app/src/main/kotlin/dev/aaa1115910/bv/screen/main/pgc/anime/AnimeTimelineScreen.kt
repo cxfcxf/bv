@@ -1,6 +1,5 @@
 package dev.aaa1115910.bv.screen.main.pgc.anime
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -152,10 +151,6 @@ fun TimelinePerDay(
 ) {
     var hasFocus by remember { mutableStateOf(false) }
     val titleColor = if (hasFocus) Color.White else Color.White.copy(alpha = 0.6f)
-    val titleFontSize by animateFloatAsState(
-        targetValue = if (hasFocus) 30f else 20f,
-        label = "title font size"
-    )
     val episodeChunkedList = timeline.episodes.chunked(5)
 
     val getWeekString: (Int) -> String = { dayOfWeek ->
@@ -179,7 +174,7 @@ fun TimelinePerDay(
     ) {
         Text(
             text = "${timeline.dateString} ${getWeekString(timeline.dayOfWeek)}",
-            fontSize = titleFontSize.sp,
+            fontSize = 20.sp,
             color = titleColor
         )
 

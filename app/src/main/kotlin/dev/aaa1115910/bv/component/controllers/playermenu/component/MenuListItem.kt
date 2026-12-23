@@ -1,11 +1,5 @@
 package dev.aaa1115910.bv.component.controllers.playermenu.component
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -47,14 +41,7 @@ fun MenuListItem(
     onFocus: () -> Unit = {},
     onClick: () -> Unit
 ) {
-    val itemWidth by animateDpAsState(
-        targetValue = if (expanded) 200.dp else 66.dp,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
-        label = "MenuListItem width [$text]"
-    )
+    val itemWidth = if (expanded) 200.dp else 66.dp
 
     DenseListItem(
         modifier = modifier
@@ -72,12 +59,7 @@ fun MenuListItem(
                         ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AnimatedVisibility(
-                        visible = expanded,
-                        label = "MenuListItem text [$text]",
-                        enter = fadeIn(),
-                        exit = fadeOut()
-                    ) {
+                    if (expanded) {
                         Text(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -95,12 +77,7 @@ fun MenuListItem(
                         .fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center
                 ) {
-                    AnimatedVisibility(
-                        visible = !expanded,
-                        label = "MenuListItem icon [$text]",
-                        enter = fadeIn(),
-                        exit = fadeOut()
-                    ) {
+                    if (!expanded) {
                         if (icon == null) {
                             Box(modifier = Modifier.size(32.dp))
                         } else {

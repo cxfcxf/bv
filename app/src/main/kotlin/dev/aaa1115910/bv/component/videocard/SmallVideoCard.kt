@@ -1,6 +1,7 @@
 package dev.aaa1115910.bv.component.videocard
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,9 +39,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Border
-import androidx.tv.material3.Card
-import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.IconButton
 import androidx.tv.material3.MaterialTheme
@@ -85,7 +83,7 @@ fun SmallVideoCard(
 
     var cardFocused by remember { mutableStateOf(false) }
     val pinkBg = LocalFocusColor.current.copy(alpha = 0.35f)
-    val shape = MaterialTheme.shapes.large
+    val shape = RoundedCornerShape(10.dp)
 
     Column(
         modifier = modifier
@@ -98,25 +96,24 @@ fun SmallVideoCard(
             }
             .padding(6.dp)
     ) {
-        Card(
-            onClick = { if (!showActions) onClick() },
-            onLongClick = {
-                if (hasAnyAction) showActions = true
-
-            },
+        // 列表滚动时每行要新建四张卡片，这里只用最基本的布局，
+        // 不用 tv-material 的 Card（自带缩放、光晕、描边等动画，创建成本高得多）
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1.6f)
+                .aspectRatio(16 / 9f)
                 .onFocusChanged { focusState ->
                     cardFocused = focusState.hasFocus
                     if (!focusState.hasFocus) showActions = false
-                },
-            shape = CardDefaults.shape(MaterialTheme.shapes.large),
-            scale = CardDefaults.scale(focusedScale = 1f, pressedScale = 1f),
-            border = CardDefaults.border(
-                focusedBorder = Border.None,
-                pressedBorder = Border.None
-            ),
+                }
+                .combinedClickable(
+                    interactionSource = null,
+                    indication = null,
+                    onLongClick = if (hasAnyAction) {
+                        { showActions = true }
+                    } else null,
+                    onClick = { if (!showActions) onClick() }
+                )
         ) {
             if (showActions) {
                 Row(
@@ -173,7 +170,8 @@ fun SmallVideoCard(
                     play = data.playString,
                     danmaku = data.danmakuString,
                     time = data.timeString,
-                    showLiveBadge = data.living
+                    showLiveBadge = data.living,
+                    progress = data.progress
                 )
             }
         }
@@ -188,6 +186,10 @@ fun SmallVideoCard(
 }
 
 
+private val coverScrim = Brush.verticalGradient(
+    colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))
+)
+
 @Composable
 fun CardCover(
     modifier: Modifier = Modifier,
@@ -195,18 +197,19 @@ fun CardCover(
     play: String,
     danmaku: String,
     time: String,
-    showLiveBadge: Boolean = false
+    showLiveBadge: Boolean = false,
+    progress: Float? = null
 ) {
     Box(
         modifier = modifier
             .fillMaxSize()
-            .clip(MaterialTheme.shapes.large),
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color.White.copy(alpha = 0.06f)),
         contentAlignment = Alignment.BottomCenter
     ) {
+        val progressColor = LocalFocusColor.current
         AsyncImage(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(MaterialTheme.shapes.large),
+            modifier = Modifier.fillMaxSize(),
             model = cover.resizedImageUrl(ImageSize.SmallVideoCardCover),
             contentDescription = null,
             contentScale = ContentScale.Crop
@@ -231,25 +234,18 @@ fun CardCover(
         }
 
         // 渐变遮罩
-        Box(
+        Spacer(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(48.dp)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.5f)
-                        )
-                    )
-                )
+                .height(40.dp)
+                .background(coverScrim)
         )
 
         // 播放数、弹幕数、时间
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (play.isNotBlank()) {
@@ -287,6 +283,18 @@ fun CardCover(
                 maxLines = 1
             )
         }
+
+        if (progress != null) {
+            Spacer(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .drawBehind {
+                        drawRect(Color.White.copy(alpha = 0.3f))
+                        drawRect(progressColor, size = size.copy(width = size.width * progress))
+                    }
+            )
+        }
     }
 }
 
@@ -304,6 +312,7 @@ fun CardInfo(
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
+            color = Color.White.copy(alpha = 0.92f),
             minLines = 2,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -312,19 +321,14 @@ fun CardInfo(
         Spacer(Modifier.height(4.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            UpIcon()
+            val secondary = Color.White.copy(alpha = 0.6f)
+            UpIcon(color = secondary)
             Text(
-                modifier = Modifier.weight(1f),
-                text = upName,
+                text = if (pubTime.isNullOrBlank()) upName else "$upName · $pubTime",
                 style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = pubTime ?: "",
-                style = MaterialTheme.typography.labelMedium,
+                color = secondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

@@ -1,8 +1,9 @@
 package dev.aaa1115910.bv.tv.screens.main.pgc
 
+import dev.aaa1115910.bv.component.ifElse
+import androidx.compose.ui.focus.focusRestorer
 import android.view.KeyEvent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,9 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -44,7 +43,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
@@ -88,31 +86,25 @@ fun PgcScaffold(
 
     LazyColumn(
         modifier = modifier,
-        state = lazyListState
+        state = lazyListState,
+        contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)
     ) {
         item {
-            Row(
+            PgcCarousel(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.Center
-            ) {
-                PgcCarousel(
-                    modifier = Modifier
-                        .width(880.dp)
-                        .padding(32.dp, 0.dp)
-                        .focusRequester(carouselFocusRequester),
-                    data = carouselItems,
-                    onClick = { item ->
-                        SeasonInfoActivity.actionStart(
-                            context = context,
-                            epId = item.episodeId,
-                            seasonId = item.seasonId,
-                            proxyArea = ProxyArea.checkProxyArea(item.title)
-                        )
-                    }
-                )
-            }
+                    .padding(horizontal = 30.dp)
+                    .focusRequester(carouselFocusRequester),
+                data = carouselItems,
+                onClick = { item ->
+                    SeasonInfoActivity.actionStart(
+                        context = context,
+                        epId = item.episodeId,
+                        seasonId = item.seasonId,
+                        proxyArea = ProxyArea.checkProxyArea(item.title)
+                    )
+                }
+            )
         }
         if (featureButtons != null) {
             item {
@@ -131,7 +123,7 @@ fun PgcScaffold(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 12.dp)
+                    .padding(vertical = 8.dp)
                     .onFocusChanged {
                         if (it.hasFocus) {
                             if (index + 10 > pgcFeeds.size) {
@@ -139,7 +131,7 @@ fun PgcScaffold(
                             }
                         }
                     },
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.CenterStart
             ) {
                 when (feedListItem.type) {
                     FeedListType.Ep -> PgcFeedVideoRow(
@@ -163,8 +155,8 @@ fun PgcFeedVideoRow(
     val context = LocalContext.current
     LazyRow(
         modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 24.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
+        contentPadding = PaddingValues(horizontal = 30.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         data.forEachIndexed { index, feedItem ->
             val cardModifier = if (index == data.lastIndex) {
@@ -181,7 +173,7 @@ fun PgcFeedVideoRow(
             item {
                 SeasonCard(
                     modifier = cardModifier,
-                    coverHeight = 180.dp,
+                    coverHeight = 212.dp,
                     data = SeasonCardData(
                         seasonId = feedItem.seasonId,
                         title = feedItem.title,
@@ -349,26 +341,31 @@ fun PgcFeatureButtons(
     modifier: Modifier = Modifier,
     buttons: List<Triple<String, Any, () -> Unit>>
 ) {
-    val buttonWidth = 185.dp
+    val buttonWidth = 150.dp
+    val firstButtonRequester = remember { FocusRequester() }
 
     LazyRow(
         modifier = modifier
             .fillMaxWidth()
-            .height(80.dp),
-        horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
-        contentPadding = PaddingValues(horizontal = 32.dp)
+            .height(48.dp)
+            .focusRestorer(firstButtonRequester),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = 30.dp)
     ) {
-        items(items = buttons) { (title, icon, onClick) ->
+        itemsIndexed(items = buttons) { index, (title, icon, onClick) ->
+            val buttonModifier = Modifier
+                .width(buttonWidth)
+                .ifElse(index == 0, Modifier.focusRequester(firstButtonRequester))
             when (icon) {
                 is ImageVector -> PgcFeatureButton(
-                    modifier = Modifier.width(buttonWidth),
+                    modifier = buttonModifier,
                     title = title,
                     icon = icon,
                     onClick = { onClick.invoke() }
                 )
 
                 is Painter -> PgcFeatureButton(
-                    modifier = Modifier.width(buttonWidth),
+                    modifier = buttonModifier,
                     title = title,
                     icon = icon,
                     onClick = { onClick.invoke() }
@@ -393,7 +390,9 @@ fun PgcFeatureButton(
         colors = ClickableSurfaceDefaults.colors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
             focusedContainerColor = MaterialTheme.colorScheme.inverseSurface,
-            pressedContainerColor = MaterialTheme.colorScheme.inverseSurface
+            focusedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
+            pressedContainerColor = MaterialTheme.colorScheme.inverseSurface,
+            pressedContentColor = MaterialTheme.colorScheme.inverseOnSurface
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),
         shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.large),
@@ -405,12 +404,12 @@ fun PgcFeatureButton(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Icon(imageVector = icon, contentDescription = null)
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleLarge
+                    style = MaterialTheme.typography.titleMedium
                 )
             }
         }
@@ -429,7 +428,9 @@ fun PgcFeatureButton(
         colors = ClickableSurfaceDefaults.colors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant,
             focusedContainerColor = MaterialTheme.colorScheme.inverseSurface,
-            pressedContainerColor = MaterialTheme.colorScheme.inverseSurface
+            focusedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
+            pressedContainerColor = MaterialTheme.colorScheme.inverseSurface,
+            pressedContentColor = MaterialTheme.colorScheme.inverseOnSurface
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1f, pressedScale = 1f),
         shape = ClickableSurfaceDefaults.shape(shape = MaterialTheme.shapes.large),
@@ -441,7 +442,7 @@ fun PgcFeatureButton(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Icon(
                     modifier = Modifier.size(24.dp),
@@ -450,7 +451,7 @@ fun PgcFeatureButton(
                 )
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleLarge
+                    style = MaterialTheme.typography.titleMedium
                 )
             }
         }

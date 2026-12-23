@@ -28,8 +28,8 @@ abstract class AbstractVideoPlayer {
      */
     abstract fun playDash(videos: List<DashTrack>, audio: DashTrack?, durationMs: Long)
 
-    /** 准备开始播放 */
-    abstract fun prepare()
+    /** 准备开始播放，[startPositionMs] 大于 0 时直接从该位置开始加载 */
+    abstract fun prepare(startPositionMs: Long = 0L)
 
     /** 播放 */
     abstract fun start()
@@ -45,6 +45,9 @@ abstract class AbstractVideoPlayer {
 
     /** 是否正在播放 */
     abstract val isPlaying: Boolean
+
+    /** 用户是否希望播放。缓冲期间 [isPlaying] 为 false，但这里仍为 true */
+    abstract val playWhenReady: Boolean
 
     /** 跳转播放位置 */
     abstract fun seekTo(time: Long)

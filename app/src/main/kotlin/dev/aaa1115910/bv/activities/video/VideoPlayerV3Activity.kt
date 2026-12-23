@@ -72,6 +72,10 @@ class VideoPlayerV3Activity : ComponentActivity() {
             }
         }
 
+        // 页面被系统重建（如连接了新的输入设备）时播放器仍在 ViewModel 里，
+        // 重新初始化会让视频从头再来
+        if (playerViewModel.videoPlayer != null) return
+
         // 初始化viewmodel参数
         initViewModelFromIntent()
         // 初始化播放器

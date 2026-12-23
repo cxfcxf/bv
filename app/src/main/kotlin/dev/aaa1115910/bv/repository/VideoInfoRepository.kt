@@ -14,7 +14,10 @@ import kotlinx.coroutines.flow.update
 import org.koin.core.annotation.Single
 
 @Single
-class VideoInfoRepository(private val videoDetailRepository: VideoDetailRepository) {
+class VideoInfoRepository(
+    private val videoDetailRepository: VideoDetailRepository,
+    private val playDataRepository: PlayDataRepository
+) {
     private val _videoList = MutableStateFlow<List<VideoListItem>>(emptyList())
     private val _videoDetailState = MutableStateFlow<VideoDetailState?>(null)
 
@@ -52,11 +55,24 @@ class VideoInfoRepository(private val videoDetailRepository: VideoDetailReposito
         }
     }
 
-    suspend fun loadVideoDetail(aid: Long, preferApiType: ApiType) {
+    /** @param prefetchPlayData 顺带预取播放地址，用于打开详情页时 */
+    suspend fun loadVideoDetail(
+        aid: Long,
+        preferApiType: ApiType,
+        prefetchPlayData: Boolean = false
+    ) {
         val videoDetail = videoDetailRepository.getVideoDetail(
             aid = aid,
-            preferApiType = preferApiType
+            preferApiType = preferApiType,
+            onCidResolved = { cid ->
+                if (prefetchPlayData) playDataRepository.prefetch(PlayDataRequest(aid, cid))
+            }
         )
+        // 多 P 视频上次可能停在别的分P，那才是最可能要播放的
+        val resumeCid = videoDetail.history.lastPlayedCid.takeIf { it != 0L } ?: videoDetail.cid
+        if (prefetchPlayData && !videoDetail.redirectToEp) {
+            playDataRepository.prefetch(PlayDataRequest(aid, resumeCid))
+        }
 
         val videoDetailState = VideoDetailState(
             aid = videoDetail.aid,

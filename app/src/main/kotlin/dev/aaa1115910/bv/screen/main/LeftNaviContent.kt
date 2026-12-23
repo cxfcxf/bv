@@ -1,5 +1,10 @@
 package dev.aaa1115910.bv.screen.main
 
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.Key
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,10 +38,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
@@ -44,10 +47,16 @@ import androidx.tv.material3.MaterialTheme
 
 import coil.compose.AsyncImage
 import dev.aaa1115910.bv.ui.theme.BVTheme
-import dev.aaa1115910.bv.util.isDpadRight
 import dev.aaa1115910.bv.util.isKeyDown
 import dev.aaa1115910.bv.ui.theme.LocalFocusColor
 
+/** 侧栏宽度，内容区据此留出左边距 */
+val LeftNaviWidth = 48.dp
+
+/**
+ * 左侧导航栏。只显示图标，宽度固定，获得焦点时也不展开。
+ * 从内容区按左键时落在同一高度的图标上（标签栏 -> 头像），按右键回到原来的位置
+ */
 @Composable
 fun LeftNaviContent(
     modifier: Modifier = Modifier,
@@ -60,83 +69,85 @@ fun LeftNaviContent(
     onFocusToContent: () -> Unit,
     onLogin: () -> Unit
 ) {
-    val focusManager = LocalFocusManager.current
-
 
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .width(48.dp)
-            .background(Color.White.copy(alpha = 0.05f))
-            .padding(vertical = 12.dp)
+            .width(LeftNaviWidth)
+            .background(sidebarColor)
+            .focusGroup()
             .onPreviewKeyEvent { keyEvent ->
-                if (keyEvent.isDpadRight() && keyEvent.isKeyDown()) {
-                    focusManager.moveFocus(FocusDirection.Right)
-                    return@onPreviewKeyEvent true
+                when (keyEvent.key) {
+                    Key.DirectionRight -> {
+                        if (keyEvent.isKeyDown()) onFocusToContent()
+                        true
+                    }
+
+                    Key.DirectionLeft -> true
+                    else -> false
                 }
-                false
-            },
-        horizontalAlignment = Alignment.CenterHorizontally,
+            }
+            .padding(horizontal = 4.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        // User avatar/icon
-        NavIcon(
+        NavEntry(
             icon = if (!isLogin) Icons.Default.AccountCircle else null,
             avatarUrl = if (isLogin) avatar else null,
+            label = if (isLogin) "我" else "登录",
             isSelected = false,
             onClick = { if (isLogin) onShowUserPanel() else onLogin() }
         )
 
-        // Main nav items
         Column(
             modifier = Modifier.weight(1f),
-            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
         ) {
-            listOf(
-                LeftNaviItem.Search,
-                LeftNaviItem.Personal,
-                LeftNaviItem.Home,
-                LeftNaviItem.UGC,
-                LeftNaviItem.PGC,
-                LeftNaviItem.Live,
-            ).forEach { item ->
-                NavIcon(
+            LeftNaviItem.entries.forEach { item ->
+                NavEntry(
                     icon = item.displayIcon,
+                    label = item.displayName,
                     isSelected = item == selectedItem,
                     onClick = { onLeftNaviItemChanged(item) }
                 )
             }
         }
 
-        // Settings
-        NavIcon(
+        NavEntry(
             icon = Icons.Default.Settings,
+            label = "设置",
             isSelected = false,
             onClick = onOpenSettings
         )
     }
 }
 
+private val sidebarColor = Color(0xFF2F2F32)
+
 @Composable
-private fun NavIcon(
+private fun NavEntry(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     avatarUrl: String? = null,
+    label: String,
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val pink = LocalFocusColor.current
+    val focusColor = LocalFocusColor.current
+    val contentColor = when {
+        isFocused -> MaterialTheme.colorScheme.inverseOnSurface
+        isSelected -> focusColor
+        else -> Color.White.copy(alpha = 0.8f)
+    }
 
     Box(
         modifier = modifier
             .size(40.dp)
-            .clip(MaterialTheme.shapes.small)
-            .background(if (isFocused) pink else Color.Transparent)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (isFocused) focusColor else Color.Transparent)
             .onFocusChanged { isFocused = it.hasFocus }
-            .selectionIndicator(if (isSelected) pink else Color.Transparent)
-            .clickable { onClick() },
+            .selectionIndicator(if (isSelected && !isFocused) focusColor else Color.Transparent)
+            .clickable(interactionSource = null, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         if (avatarUrl != null) {
@@ -145,15 +156,15 @@ private fun NavIcon(
                     .size(28.dp)
                     .clip(CircleShape),
                 model = avatarUrl,
-                contentDescription = null,
+                contentDescription = label,
                 contentScale = ContentScale.FillBounds
             )
         } else if (icon != null) {
             Icon(
                 modifier = Modifier.size(24.dp),
                 imageVector = icon,
-                contentDescription = null,
-                tint = if (isFocused) Color.White else if (isSelected) pink else Color.White.copy(alpha = 0.8f)
+                contentDescription = label,
+                tint = contentColor
             )
         }
     }

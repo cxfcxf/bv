@@ -2,9 +2,6 @@ package dev.aaa1115910.bv.component.controllers
 
 import android.content.Context
 import android.util.Log
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -98,11 +95,7 @@ fun MenuController(
             .onFocusChanged { Log.d("MenuController", "focus: $it") },
         contentAlignment = Alignment.CenterEnd
     ) {
-        AnimatedVisibility(
-            visible = show,
-            enter = expandHorizontally(),
-            exit = shrinkHorizontally()
-        ) {
+        if (show) {
             MenuController(
                 uiState = uiState,
                 onResolutionChange = onResolutionChange,

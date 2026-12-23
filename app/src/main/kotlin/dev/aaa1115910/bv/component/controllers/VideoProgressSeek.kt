@@ -1,6 +1,5 @@
 package dev.aaa1115910.bv.component.controllers
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,22 +27,15 @@ fun VideoProgressSeek(
     isPersistentSeek: Boolean,
     focused: Boolean = false
 ) {
-    val activeColor = MaterialTheme.colorScheme.primary
-    // 滑块是焦点指示，用全局焦点色保持一致
-    val thumbColor = MaterialTheme.colorScheme.inverseSurface
+    // 进度与滑块都用全局焦点色，避免一条进度条上出现两种强调色
+    val activeColor = MaterialTheme.colorScheme.inverseSurface
     // 获得焦点时轨道变粗并长出滑块，让"现在能拖动"这件事一眼可见
-    val trackHeight by animateDpAsState(
-        targetValue = when {
-            isPersistentSeek -> 2.dp
-            focused -> 8.dp
-            else -> 5.dp
-        },
-        label = "SeekTrackHeight"
-    )
-    val thumbRadius by animateDpAsState(
-        targetValue = if (!isPersistentSeek && focused) 11.dp else 0.dp,
-        label = "SeekThumbRadius"
-    )
+    val trackHeight = when {
+        isPersistentSeek -> 2.dp
+        focused -> 8.dp
+        else -> 5.dp
+    }
+    val thumbRadius = if (!isPersistentSeek && focused) 11.dp else 0.dp
 
     Canvas(
         modifier = modifier
@@ -97,7 +89,7 @@ fun VideoProgressSeek(
                 center = Offset(thumbX, center.y)
             )
             drawCircle(
-                color = thumbColor,
+                color = activeColor,
                 radius = thumb,
                 center = Offset(thumbX, center.y)
             )

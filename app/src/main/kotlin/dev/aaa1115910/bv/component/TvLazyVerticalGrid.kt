@@ -1,5 +1,8 @@
 package dev.aaa1115910.bv.component
 
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -36,6 +39,10 @@ fun TvLazyVerticalGrid(
 ) {
     val bringIntoViewSpec = remember(pivotFraction) {
         object : BringIntoViewSpec {
+            // 默认的弹簧偏软，连续按方向键时列表总是追不上焦点
+            @Suppress("OVERRIDE_DEPRECATION")
+            override val scrollAnimationSpec: AnimationSpec<Float> = spring(stiffness = 2500f)
+
             override fun calculateScrollDistance(
                 offset: Float,
                 size: Float,
@@ -52,7 +59,8 @@ fun TvLazyVerticalGrid(
     ) {
         LazyVerticalGrid(
             columns = columns,
-            modifier = modifier,
+            // 从标签栏或侧栏回到列表时，回到上次停留的卡片
+            modifier = modifier.focusRestorer(),
             state = state,
             contentPadding = contentPadding,
             verticalArrangement = verticalArrangement,

@@ -16,5 +16,7 @@ data class VideoCardData(
     /** 非空表示直播间记录，点击应跳转直播播放页 */
     val liveRoomId: Long? = null,
     /** 直播间是否正在直播 */
-    val living: Boolean = false
+    val living: Boolean = false,
+    /** 已观看比例 0..1，非空时在封面底部显示进度条 */
+    val progress: Float? = null
 )

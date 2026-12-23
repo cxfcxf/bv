@@ -1,5 +1,11 @@
 package dev.aaa1115910.bv.viewmodel.home
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import androidx.lifecycle.viewModelScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,19 +43,24 @@ class DynamicViewModel(
     var hasMore by mutableStateOf(true)
         private set
 
+    private var loadJob: Job? = null
     private var historyOffset: String? = null
     private var updateBaseline: String? = null
     val isLogin get() = bvUserRepository.isLogin
 
-    suspend fun loadMore() {
-        if (!loading) loadData()
+    /**
+     * 加载下一页，需在主线程调用。
+     *
+     * 在 viewModelScope 里执行：离开页面不会中断加载，
+     * 否则请求被取消后 loading 会一直停在 true，列表再也不会翻页
+     */
+    fun loadMore() {
+        if (loading || !hasMore || !bvUserRepository.isLogin) return
+        loading = true
+        loadJob = viewModelScope.launch(Dispatchers.IO) { loadData() }
     }
 
     private suspend fun loadData() {
-        if (!hasMore || !bvUserRepository.isLogin) return
-        if (loading) return
-
-        loading = true
         val nextPage = currentPage + 1
 
         try {
@@ -62,15 +73,18 @@ class DynamicViewModel(
                 preferApiType = Prefs.apiType
             )
 
-            currentPage = nextPage
-            dynamicList.addAllDistinctWithMainContext(data.videos) { it.aid }
-
-            historyOffset = data.historyOffset
-            updateBaseline = data.updateBaseline
-            hasMore = data.hasMore
+            withContext(Dispatchers.Main) {
+                dynamicList.addAllDistinctWithMainContext(data.videos) { it.aid }
+                currentPage = nextPage
+                historyOffset = data.historyOffset
+                updateBaseline = data.updateBaseline
+                hasMore = data.hasMore
+            }
 
             logger.fInfo { "Loaded page=$currentPage size=${data.videos.size}" }
 
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             logger.fWarn { "Load dynamic failed: ${e.stackTraceToString()}" }
 
@@ -91,11 +105,13 @@ class DynamicViewModel(
             }
 
         } finally {
-            loading = false
+            // 被 clearData 取消时由它负责复位，此时可能已经有新的加载在跑
+            if (currentCoroutineContext().isActive) loading = false
         }
     }
 
     fun clearData() {
+        loadJob?.cancel()
         dynamicList.clear()
         currentPage = 0
         loading = false

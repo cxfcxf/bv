@@ -31,100 +31,120 @@
         android:theme="@style/Theme.BV"
         tools:ignore="UnusedAttribute">
         <activity
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:name=".activities.user.UserLockSettingsActivity"
             android:exported="true"
             android:label="@string/title_activity_user_lock_settings"
             android:theme="@style/Theme.BV" />
         <activity
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:name=".activities.settings.LogsActivity"
             android:exported="false"
             android:label="@string/title_activity_logs"
             android:theme="@style/Theme.BV" />
         <activity
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:name=".activities.user.UserSwitchActivity"
             android:exported="true"
             android:label="@string/title_activity_user_switch"
             android:theme="@style/Theme.BV" />
         <activity
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:name=".activities.settings.MediaCodecActivity"
             android:exported="true"
             android:label="@string/title_activity_media_codec"
             android:theme="@style/Theme.BV" />
         <activity
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:name=".activities.video.VideoPlayerV3Activity"
             android:exported="true"
             android:label="@string/title_activity_video_player_v3"
             android:theme="@style/Theme.BV" />
         <activity
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:name=".activities.video.LivePlayerActivity"
             android:exported="true"
             android:theme="@style/Theme.BV" />
         <activity
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:name=".activities.video.TagActivity"
             android:exported="false"
             android:label="@string/title_activity_tag"
             android:theme="@style/Theme.BV" />
         <activity
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:name=".activities.pgc.PgcIndexActivity"
             android:exported="false"
             android:label="@string/title_activity_pgc_index"
             android:theme="@style/Theme.BV" />
         <activity
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:name=".activities.user.FollowingSeasonActivity"
             android:exported="false"
             android:label="@string/title_activity_following_season"
             android:theme="@style/Theme.BV" />
         <activity
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:name=".activities.pgc.anime.AnimeTimelineActivity"
             android:exported="false"
             android:label="@string/title_activity_anime_timeline"
             android:theme="@style/Theme.BV" />
         <activity
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:name=".activities.search.SearchResultActivity"
             android:exported="false"
             android:label="@string/title_activity_search_result"
             android:theme="@style/Theme.BV" />
         <activity
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:name=".activities.search.SearchInputActivity"
             android:exported="false"
             android:label="@string/title_activity_search_input"
             android:theme="@style/Theme.BV" />
         <activity
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:name=".activities.user.FollowActivity"
             android:exported="false"
             android:label="@string/title_activity_follow"
             android:theme="@style/Theme.BV" />
         <activity
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:name=".activities.video.SeasonInfoActivity"
             android:exported="false"
             android:label="@string/title_activity_season_info"
             android:theme="@style/Theme.BV" />
         <activity
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:name=".activities.settings.SpeedTestActivity"
             android:exported="false"
             android:label="@string/title_activity_speed_test"
             android:theme="@style/Theme.BV" />
         <activity
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:name=".activities.video.UpInfoActivity"
             android:exported="false"
             android:label="@string/title_activity_up_info"
             android:theme="@style/Theme.BV" />
         <activity
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:name=".activities.settings.SettingsActivity"
             android:exported="false"
             android:label="@string/title_activity_settings"
             android:theme="@style/Theme.BV" />
         <activity
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:name=".activities.user.LoginActivity"
             android:exported="false"
             android:label="@string/title_activity_login"
             android:theme="@style/Theme.BV" />
         <activity
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:name=".activities.video.VideoInfoActivity"
             android:exported="false"
             android:label="@string/title_activity_video_info"
             android:theme="@style/Theme.BV" />
         <activity
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
             android:name=".activities.MainActivity"
             android:banner="@drawable/ic_banner"
             android:exported="true"

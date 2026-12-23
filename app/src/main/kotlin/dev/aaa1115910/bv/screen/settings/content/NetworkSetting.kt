@@ -1,7 +1,6 @@
 package dev.aaa1115910.bv.screen.settings.content
 
 import android.content.Intent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -91,7 +90,7 @@ fun NetworkSetting(
                                 if (enable) BVApp.instance?.initProxy()
                             }
                         )
-                        AnimatedVisibility(visible = enableProxy) {
+                        if (enableProxy) {
                             Column {
                                 SettingListItem(
                                     modifier = Modifier.padding(top = 12.dp),

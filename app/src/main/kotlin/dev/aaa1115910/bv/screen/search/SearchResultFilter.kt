@@ -3,7 +3,6 @@ package dev.aaa1115910.bv.screen.search
 import android.content.Context
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -167,7 +166,7 @@ fun SearchResultVideoFilter(
                             )
                         }
                     }
-                    AnimatedVisibility(visible = selectedPartition != null) {
+                    if (selectedPartition != null) {
                         LazyRow(
                             modifier = Modifier.onPreviewKeyEvent {
                                 if (it.key == Key.DirectionUp) {

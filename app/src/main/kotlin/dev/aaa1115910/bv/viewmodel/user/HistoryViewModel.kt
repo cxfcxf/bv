@@ -1,5 +1,6 @@
 package dev.aaa1115910.bv.viewmodel.user
 
+import dev.aaa1115910.bv.util.watchedFraction
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -91,7 +92,9 @@ class HistoryViewModel(
                         },
                         pubTime = historyItem.viewAt.toSmartDate(),
                         liveRoomId = if (isLive) historyItem.oid else null,
-                        living = historyItem.living
+                        living = historyItem.living,
+                        progress = if (isLive) null
+                        else watchedFraction(historyItem.progress, historyItem.duration)
                     )
                 )
             }

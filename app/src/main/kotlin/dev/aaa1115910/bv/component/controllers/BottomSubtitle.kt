@@ -5,11 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -22,27 +21,24 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import dev.aaa1115910.bilisubtitle.entity.SubtitleItem
 import dev.aaa1115910.bv.BuildConfig
+import dev.aaa1115910.bv.ui.state.SeekerState
 
 @Composable
 fun BottomSubtitle(
     modifier: Modifier = Modifier,
     subtitleData: List<SubtitleItem>,
-    currentTime: Long,
+    seekerState: State<SeekerState>,
     fontSize: TextUnit,
     opacity: Float,
     padding: Dp,
 ) {
-    var currentText by remember { mutableStateOf("") }
-
-    val updateCurrentText: () -> Unit = {
-        runCatching {
-            currentText = subtitleData.find { it.isShowing(currentTime) }?.content
+    // 进度每秒更新十次，只有字幕内容真的变了才重组
+    val currentText by remember(subtitleData, seekerState) {
+        derivedStateOf {
+            val currentTime = seekerState.value.currentTime
+            subtitleData.find { it.isShowing(currentTime) }?.content
                 ?: if (BuildConfig.DEBUG) "【DEBUG】无内容" else ""
         }
-    }
-
-    LaunchedEffect(subtitleData, currentTime) {
-        updateCurrentText()
     }
 
     Box(

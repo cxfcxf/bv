@@ -1,5 +1,6 @@
 package dev.aaa1115910.bv.component.controllers
 
+import android.util.Log
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +33,7 @@ import dev.aaa1115910.biliapi.entity.video.VideoShot
 import dev.aaa1115910.bv.util.SpriteFrame
 import dev.aaa1115910.bv.util.VideoShotImageCache
 import dev.aaa1115910.bv.util.getSpriteFrame
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -51,7 +53,14 @@ fun VideoShot(
         LaunchedEffect(position) {
             if (view.isInEditMode) return@LaunchedEffect
             delay(16)
-            spriteFrame = videoShot.getSpriteFrame(position.toInt() / 1000, imageCache)
+            // 缩略图数据不完整时保留上一帧，不能让异常带崩播放器
+            try {
+                spriteFrame = videoShot.getSpriteFrame(position.toInt() / 1000, imageCache)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("VideoShot", "Load sprite frame failed: $e")
+            }
         }
 
         spriteFrame?.let { frame ->
@@ -99,7 +108,7 @@ fun VideoShotImage(
 
     Spacer(
         modifier = modifier
-            .height(100.dp)
+            .height(140.dp)
             .aspectRatio(aspectRatio)
             .shadow(4.dp, MaterialTheme.shapes.large)
             .clip(MaterialTheme.shapes.large)

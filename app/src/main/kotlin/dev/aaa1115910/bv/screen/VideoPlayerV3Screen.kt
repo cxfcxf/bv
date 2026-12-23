@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +34,7 @@ import dev.aaa1115910.bv.entity.proxy.ProxyArea
 import dev.aaa1115910.bv.player.BvVideoPlayer
 import dev.aaa1115910.bv.ui.effect.PlayerUiEffect
 import dev.aaa1115910.bv.ui.state.PlayerState
+import dev.aaa1115910.bv.ui.state.SeekerState
 import dev.aaa1115910.bv.util.DanmakuMaskFinder
 import dev.aaa1115910.bv.util.Prefs
 import dev.aaa1115910.bv.util.VideoShotImageCache
@@ -151,11 +153,14 @@ fun VideoPlayerV3Screen(
         fromSeason = uiState.fromSeason,
         proxyArea = ProxyArea.MainLand,
         isLooping = isLooping,
-        isPlaying = videoPlayer?.isPlaying ?: false,
+        isPlaying = uiState.playWhenReady &&
+            uiState.playerState != PlayerState.Ended &&
+            uiState.playerState !is PlayerState.Error,
+        networkSpeed = { videoPlayer?.tcpSpeed ?: 0L },
         videoShotCache = videoShotCache,
         uiState = uiState,
         seekerState = seekerState,
-        onPlay = { videoPlayer?.start() },
+        onPlay = { playerViewModel.play() },
         onPause = {
             videoPlayer?.pause()
             playerViewModel.trySendHeartbeat()
@@ -167,6 +172,7 @@ fun VideoPlayerV3Screen(
             playerViewModel.seekToTime(time)
         },
         onBackToStart = { playerViewModel.backToStart() },
+        onPlayNextNow = { playerViewModel.playNextNow() },
         onPlayAdjacentEpisode = { forward -> playerViewModel.playAdjacentEpisode(forward) },
         onPlayNewVideo = {
             playerViewModel.trySendHeartbeat()
@@ -260,16 +266,25 @@ fun VideoPlayerV3Screen(
                 danmakuPlayer = danmakuPlayer
             )
             if (Prefs.showPersistentSeek) {
-                VideoProgressSeek(
+                PersistentSeek(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth(),
-                    duration = seekerState.value.totalDuration,
-                    position = seekerState.value.currentTime,
-                    bufferedPercentage = seekerState.value.bufferedPercentage,
-                    isPersistentSeek = true
+                    seekerState = seekerState
                 )
             }
         }
     }
+}
+
+/** 单独成组件，避免整个播放页跟着进度每秒重组十次 */
+@Composable
+private fun PersistentSeek(modifier: Modifier = Modifier, seekerState: State<SeekerState>) {
+    VideoProgressSeek(
+        modifier = modifier,
+        duration = seekerState.value.totalDuration,
+        position = seekerState.value.currentTime,
+        bufferedPercentage = seekerState.value.bufferedPercentage,
+        isPersistentSeek = true
+    )
 }

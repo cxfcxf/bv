@@ -254,7 +254,6 @@ fun SearchResultScreen(
                 modifier = Modifier
                     .focusRequester(tabRowFocusRequester),
                 items = SearchTypeTopNavItem.entries,
-                isLargePadding = !focusOnContent,
                 onSelectedChanged = { nav ->
                     when (nav) {
                         SearchTypeTopNavItem.Video -> searchResultViewModel.searchType =

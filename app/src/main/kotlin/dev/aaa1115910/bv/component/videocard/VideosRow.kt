@@ -50,7 +50,7 @@ fun VideosRow(
         Text(
             modifier = Modifier.padding(start = 50.dp),
             text = header,
-            fontSize = titleFontSize.sp,
+            fontSize = 20.sp,
             color = titleColor
         )
         LazyRow(

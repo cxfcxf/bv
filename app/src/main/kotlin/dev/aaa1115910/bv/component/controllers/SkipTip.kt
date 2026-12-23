@@ -1,13 +1,5 @@
 package dev.aaa1115910.bv.component.controllers
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,13 +33,15 @@ fun SkipTips(
     showBackToStart: Boolean,
     showSkipToNextEp: Boolean,
     showPreviewTip: Boolean,
+    isControllerVisible: Boolean = false,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         // Column 自动管理堆叠，出现/消失时其他 tip 平滑移动
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(bottom = 80.dp),
+                // 控件展开时让到它上方
+                .padding(bottom = if (isControllerVisible) 220.dp else 80.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             PlayerTip(
@@ -57,7 +51,7 @@ fun SkipTips(
             )
             PlayerTip(
                 show = showSkipToNextEp,
-                text = "播放结束，即将播放下一集",
+                text = "即将播放下一集，按确认键立即播放，返回键取消",
                 icon = Icons.Outlined.SkipNext,
             )
             PlayerTip(
@@ -75,20 +69,7 @@ fun PlayerTip(
     text: String,
     icon: ImageVector,
 ) {
-    AnimatedVisibility(
-        visible = show,
-        enter = expandVertically(
-            expandFrom = Alignment.Bottom,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessLow
-            )
-        ) + fadeIn(tween(400)),
-        exit = shrinkVertically(
-            shrinkTowards = Alignment.Bottom,
-            animationSpec = tween(350)
-        ) + fadeOut(tween(280))
-    ) {
+    if (show) {
         Row(
             modifier = Modifier
                 .height(IntrinsicSize.Min)
@@ -104,11 +85,13 @@ fun PlayerTip(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(20.dp),
+                    tint = Color.White
                 )
                 Text(
                     text = text,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White
                 )
             }
         }

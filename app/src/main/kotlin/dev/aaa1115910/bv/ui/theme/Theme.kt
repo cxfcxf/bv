@@ -29,6 +29,9 @@ import dev.aaa1115910.bv.component.FpsMonitor
 import dev.aaa1115910.bv.entity.FocusColor
 import dev.aaa1115910.bv.util.Prefs
 
+/** 中性深灰，不带主题紫的底色，封面颜色看起来更准 */
+private val backgroundColor = Color(0xFF242426)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BVTheme(
@@ -45,12 +48,26 @@ fun BVTheme(
     } else {
         FocusColor.fromCode(Prefs.focusColorFlow.collectAsState(FocusColor.Pink.code).value)
     }
-    val colorSchemeTv = darkColorScheme(
-        border = focusColor.color,
-        inverseSurface = focusColor.color,
-        inverseOnSurface = focusColor.onColor
-    )
-    val colorSchemeCommon = androidx.compose.material3.darkColorScheme()
+    val colorSchemeTv = remember(focusColor) {
+        darkColorScheme(
+            background = backgroundColor,
+            surface = backgroundColor,
+            // 默认的 surfaceVariant / secondaryContainer 带紫，和中性底色放一起显脏
+            surfaceVariant = Color(0xFF3A3A3E),
+            onSurfaceVariant = Color(0xFFE6E6E8),
+            secondaryContainer = Color(0xFF3A3A3E),
+            onSecondaryContainer = Color(0xFFE6E6E8),
+            border = focusColor.color,
+            inverseSurface = focusColor.color,
+            inverseOnSurface = focusColor.onColor
+        )
+    }
+    val colorSchemeCommon = remember {
+        androidx.compose.material3.darkColorScheme(
+            background = backgroundColor,
+            surface = backgroundColor
+        )
+    }
     val typographyTv =
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.M) android6AndBelowTypographyTv else Typography()
     val typographyCommon =

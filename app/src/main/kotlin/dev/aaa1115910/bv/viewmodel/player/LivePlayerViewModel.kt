@@ -195,7 +195,6 @@ class LivePlayerViewModel(
                         "qn=${streamInfo.currentQuality} " +
                         "format=${candidate.format} rotation=$urlRotation/${candidates.size}"
             }
-            logger.info { "Live stream url: $url" }
             withContext(Dispatchers.Main) {
                 errorMessage = null
                 videoPlayer?.playLiveUrl(url)

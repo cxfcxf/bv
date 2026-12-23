@@ -15,6 +15,9 @@ interface VideoPlayerListener {
     /** 暂停 */
     fun onPause()
 
+    /** 播放意图变化，与是否正在缓冲无关 */
+    fun onPlayWhenReadyChanged(playWhenReady: Boolean) {}
+
     /** 缓冲中 */
     fun onBuffering()
 

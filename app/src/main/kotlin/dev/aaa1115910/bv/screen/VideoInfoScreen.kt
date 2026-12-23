@@ -1,9 +1,12 @@
 package dev.aaa1115910.bv.screen
 
+import dev.aaa1115910.bv.component.buttons.focusButtonColors
+import dev.aaa1115910.bv.util.formatHourMinSec
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.res.painterResource
+import androidx.tv.material3.ButtonDefaults
+import androidx.tv.material3.Button
 import android.app.Activity
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -182,8 +185,9 @@ fun VideoInfoScreen(
             0
         }
 
-        // 播放其他avid时更新视频详情
-        if (lastPlayedAid != targetAid) {
+        // 播放其他avid时更新视频详情。当前页就是目标视频时详情已经在手，
+        // 再拉一遍只会在起播瞬间和播放器抢网络
+        if (lastPlayedAid != targetAid && videoDetailState.aid != targetAid) {
             videoDetailViewModel.loadVideoDetail(targetAid)
             lastPlayedAid = targetAid
         }
@@ -297,7 +301,7 @@ fun VideoInfoScreen(
 
     when {
         uiState.shouldShowLoading -> {
-            FullScreenMessage(message = "Loading...")
+            FullScreenMessage(message = "加载中…")
         }
 
         uiState.loadingState == VideoInfoState.Error -> {
@@ -337,12 +341,15 @@ fun VideoInfoScreen(
                                 defaultFocusRequester = defaultFocusRequester,
                                 videoDetail = videoDetailState,
                                 isFollowing = uiState.isFollowingUp,
-                                tags = videoDetailState.tags,
                                 isFavorite = videoDetailState.isFavorite,
                                 isLiked = videoDetailState.isLiked,
                                 isCoined = videoDetailState.isCoined,
                                 userFavoriteFolders = uiState.favoriteFolders,
                                 favoriteFolderIds = uiState.videoFavoriteFolderIds.toList(),
+                                playLabel = videoDetailState.playLabel(),
+                                onAddWatchLater = {
+                                    toViewViewModel.addToView(videoDetailState.aid)
+                                },
                                 onClickCover = {
                                     logger.fInfo { "Click video cover" }
                                     // 点击封面播放当前视频
@@ -360,13 +367,6 @@ fun VideoInfoScreen(
                                 },
                                 onDelFollow = {
                                     videoDetailViewModel.setFollow(false)
-                                },
-                                onClickTip = { tag ->
-                                    TagActivity.actionStart(
-                                        context = context,
-                                        tagId = tag.id,
-                                        tagName = tag.name
-                                    )
                                 },
                                 onAddToDefaultFavoriteFolder = {
                                     videoDetailViewModel.addVideoToDefaultFavoriteFolder()
@@ -392,8 +392,23 @@ fun VideoInfoScreen(
                                 )
                             }
 
+                            if (videoDetailState.tags.isNotEmpty()) {
+                                VideoTags(
+                                    modifier = Modifier.padding(vertical = 4.dp),
+                                    tags = videoDetailState.tags,
+                                    onClickTip = { tag ->
+                                        TagActivity.actionStart(
+                                            context = context,
+                                            tagId = tag.id,
+                                            tagName = tag.name
+                                        )
+                                    }
+                                )
+                            }
+
                             // 视频分P
-                            VideoPartRow(
+                            // 只有一个分P时和封面按钮完全重复，不占一整行
+                            if (videoDetailState.pages.size > 1) VideoPartRow(
                                 pages = videoDetailState.pages,
                                 lastPlayedCid = videoDetailState.lastPlayedCid,
                                 lastPlayedTime = videoDetailState.lastPlayedTime,
@@ -487,7 +502,7 @@ private fun FullScreenMessage(message: String) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(MaterialTheme.colorScheme.background),
     ) {
         Text(
             modifier = Modifier.align(Alignment.Center),
@@ -536,17 +551,17 @@ fun VideoInfoData(
     defaultFocusRequester: FocusRequester,
     videoDetail: VideoDetailState,
     isFollowing: Boolean,
-    tags: List<Tag>,
     isFavorite: Boolean,
     isLiked: Boolean,
     isCoined: Boolean,
     userFavoriteFolders: List<FavoriteFolderMetadata> = emptyList(),
     favoriteFolderIds: List<Long> = emptyList(),
+    playLabel: String,
     onClickCover: () -> Unit,
+    onAddWatchLater: () -> Unit,
     onClickUp: () -> Unit,
     onAddFollow: () -> Unit,
     onDelFollow: () -> Unit,
-    onClickTip: (Tag) -> Unit,
     onAddToDefaultFavoriteFolder: () -> Unit,
     onUpdateFavoriteFolders: (List<Long>) -> Unit,
     onUpdateLiked: (Boolean) -> Unit,
@@ -562,9 +577,8 @@ fun VideoInfoData(
     ) {
         Surface(
             modifier = Modifier
-                .focusRequester(defaultFocusRequester)
-                .weight(3f)
-                .aspectRatio(1.6f)
+                .weight(4f)
+                .aspectRatio(16 / 9f)
                 .onGloballyPositioned { coordinates ->
                     heightIs = with(localDensity) { coordinates.size.height.toDp() }
                 },
@@ -591,7 +605,7 @@ fun VideoInfoData(
         Column(
             modifier = Modifier
                 .weight(7f)
-                .height(heightIs),
+                .heightIn(min = heightIs),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Column(
@@ -600,7 +614,7 @@ fun VideoInfoData(
                 Text(
                     text = videoDetail.title,
                     style = MaterialTheme.typography.titleLarge,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     color = Color.White
                 )
@@ -642,18 +656,30 @@ fun VideoInfoData(
                     .fillMaxWidth()
                     .align(Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                Button(
+                    modifier = Modifier.focusRequester(defaultFocusRequester),
+                    onClick = onClickCover,
+                    colors = focusButtonColors(),
+                    scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)
+                ) {
+                    Icon(
+                        modifier = Modifier.size(24.dp),
+                        painter = painterResource(R.drawable.play_arrow_24px),
+                        contentDescription = null
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = playLabel, maxLines = 1)
+                }
                 LikeButton(
                     isLiked = isLiked,
                     onClick = { onUpdateLiked(!isLiked) },
                     onLongClick = { onSendVideoOneClickTripleAction() })
-                Spacer(modifier = Modifier.width(5.dp))
                 CoinButton(
                     isCoined = isCoined,
                     onClick = onSendVideoCoin,
                 )
-                Spacer(modifier = Modifier.width(5.dp))
                 FavoriteButton(
                     isFavorite = isFavorite,
                     userFavoriteFolders = userFavoriteFolders,
@@ -661,27 +687,16 @@ fun VideoInfoData(
                     onAddToDefaultFavoriteFolder = onAddToDefaultFavoriteFolder,
                     onUpdateFavoriteFolders = onUpdateFavoriteFolders
                 )
-                // LazyListScope 不是 @Composable，焦点色要在外面取好
-                val pink = LocalFocusColor.current
-                LazyRow(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Button(
+                    onClick = onAddWatchLater,
+                    colors = focusButtonColors(),
+                    scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f)
                 ) {
-                    items(items = tags) { tag ->
-                        SuggestionChip(
-                            onClick = { onClickTip(tag) },
-                            scale = SuggestionChipDefaults.scale(focusedScale = 1f, pressedScale = 1f),
-                            colors = SuggestionChipDefaults.colors(
-                                focusedContainerColor = pink,
-                                focusedContentColor = Color.Black,
-                                pressedContainerColor = pink,
-                                pressedContentColor = Color.Black
-                            )
-                        ) {
-                            Text(text = tag.name)
-                        }
-                    }
+                    Icon(
+                        modifier = Modifier.size(24.dp),
+                        painter = painterResource(R.drawable.add_to_list),
+                        contentDescription = "稍后再看"
+                    )
                 }
             }
         }
@@ -718,7 +733,7 @@ private fun UpButton(
             UpIcon(color = Color.White)
             Text(text = name, color = Color.White)
         }
-        AnimatedVisibility(visible = isLogin) {
+        if (isLogin) {
             Row(
                 modifier = Modifier
                     .clip(MaterialTheme.shapes.small)
@@ -726,7 +741,6 @@ private fun UpButton(
                     .focusedBorder(MaterialTheme.shapes.small)
                     .padding(horizontal = 4.dp, vertical = 3.dp)
                     .clickable { if (followed) onDelFollow() else onAddFollow() }
-                    .animateContentSize()
             ) {
                 if (followed) {
                     Icon(
@@ -758,10 +772,6 @@ fun VideoDescription(
 ) {
     var hasFocus by remember { mutableStateOf(false) }
     val titleColor = if (hasFocus) Color.White else Color.White.copy(alpha = 0.6f)
-    val titleFontSize by animateFloatAsState(
-        targetValue = if (hasFocus) 30f else 14f,
-        label = "title font size"
-    )
     var showDescriptionDialog by remember { mutableStateOf(false) }
 
     Column(
@@ -770,7 +780,7 @@ fun VideoDescription(
     ) {
         Text(
             text = stringResource(R.string.video_info_description_title),
-            fontSize = titleFontSize.sp,
+            fontSize = 20.sp,
             color = titleColor
         )
         Box(
@@ -908,10 +918,6 @@ fun VideoPartRow(
     var hasFocus by remember { mutableStateOf(false) }
     var showPartListDialog by remember { mutableStateOf(false) }
     val titleColor = if (hasFocus) Color.White else Color.White.copy(alpha = 0.6f)
-    val titleFontSize by animateFloatAsState(
-        targetValue = if (hasFocus) 30f else 14f,
-        label = "title font size"
-    )
 
     Column(
         modifier = modifier
@@ -921,7 +927,7 @@ fun VideoPartRow(
     ) {
         Text(
             text = stringResource(R.string.video_info_part_row_title),
-            fontSize = titleFontSize.sp,
+            fontSize = 20.sp,
             color = titleColor
         )
 
@@ -998,10 +1004,6 @@ fun VideoUgcSeasonRow(
     var hasFocus by remember { mutableStateOf(false) }
     var showUgcListDialog by remember { mutableStateOf(false) }
     val titleColor = if (hasFocus) Color.White else Color.White.copy(alpha = 0.6f)
-    val titleFontSize by animateFloatAsState(
-        targetValue = if (hasFocus) 30f else 14f,
-        label = "title font size"
-    )
 
     Column(
         modifier = modifier
@@ -1011,7 +1013,7 @@ fun VideoUgcSeasonRow(
     ) {
         Text(
             text = title,
-            fontSize = titleFontSize.sp,
+            fontSize = 20.sp,
             color = titleColor
         )
 
@@ -1382,4 +1384,53 @@ private fun UpButtonPreview() {
             onDelFollow = {}
         )
     }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun VideoTags(
+    modifier: Modifier = Modifier,
+    tags: List<Tag>,
+    onClickTip: (Tag) -> Unit
+) {
+    val firstTagRequester = remember { FocusRequester() }
+    // LazyListScope 不是 @Composable，焦点色要在外面取好
+    val pink = LocalFocusColor.current
+    LazyRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .focusRestorer(firstTagRequester),
+        contentPadding = PaddingValues(horizontal = 50.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        itemsIndexed(items = tags) { index, tag ->
+            SuggestionChip(
+                modifier = Modifier.ifElse(index == 0, Modifier.focusRequester(firstTagRequester)),
+                onClick = { onClickTip(tag) },
+                scale = SuggestionChipDefaults.scale(focusedScale = 1f, pressedScale = 1f),
+                colors = SuggestionChipDefaults.colors(
+                    focusedContainerColor = pink,
+                    focusedContentColor = Color.Black,
+                    pressedContainerColor = pink,
+                    pressedContentColor = Color.Black
+                ),
+                // 未聚焦时用中性描边，默认的主题紫会和焦点色抢注意力
+                border = SuggestionChipDefaults.border(
+                    border = Border(
+                        BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
+                    )
+                )
+            ) {
+                Text(text = tag.name)
+            }
+        }
+    }
+}
+
+/** 播放按钮上的文字：看过一半的显示从哪里继续，多 P 视频带上是第几 P */
+private fun VideoDetailState.playLabel(): String {
+    if (lastPlayedTime <= 0) return "播放"
+    val part = pages.indexOfFirst { it.cid == lastPlayedCid } + 1
+    val partText = if (pages.size > 1 && part > 0) "P$part " else ""
+    return "继续播放 $partText${(lastPlayedTime * 1000L).formatHourMinSec()}"
 }

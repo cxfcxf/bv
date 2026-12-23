@@ -2,7 +2,6 @@ package dev.aaa1115910.bv.screen.login
 
 import android.app.Activity
 import android.view.KeyEvent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -81,10 +80,8 @@ fun AppQRLoginContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(36.dp)
             ) {
-                AnimatedVisibility(
-                    visible = listOf(QrLoginState.WaitingForScan, QrLoginState.WaitingForConfirm)
-                        .contains(appQrLoginViewModel.state)
-                ) {
+                if (listOf(QrLoginState.WaitingForScan, QrLoginState.WaitingForConfirm)
+                        .contains(appQrLoginViewModel.state)) {
                     Box(
                         modifier = Modifier
                             .size(240.dp)
@@ -116,10 +113,8 @@ fun AppQRLoginContent(
                         style = MaterialTheme.typography.displaySmall,
                         color = Color.White
                     )
-                    AnimatedVisibility(
-                        visible = listOf(QrLoginState.Expired, QrLoginState.Error)
-                            .contains(appQrLoginViewModel.state)
-                    ) {
+                    if (listOf(QrLoginState.Expired, QrLoginState.Error)
+                            .contains(appQrLoginViewModel.state)) {
                         Text(
                             text = stringResource(R.string.login_retry),
                             style = MaterialTheme.typography.displaySmall,

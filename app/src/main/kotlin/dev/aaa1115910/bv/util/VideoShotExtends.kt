@@ -7,11 +7,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.IntRect
 import dev.aaa1115910.biliapi.entity.video.VideoShot
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 suspend fun VideoShot.getSpriteFrame(time: Int, cache: VideoShotImageCache): SpriteFrame {
     val index = findClosestValueIndex(times, time.toUShort())
@@ -54,7 +54,7 @@ private fun findClosestValueIndex(array: List<UShort>, target: UShort): Int {
 
 class VideoShotImageCache {
     private val memoryCache = LruCache<Int, Bitmap>(3) // 缓存3张大图
-    private val activeTasks = ConcurrentHashMap<Int, Deferred<Bitmap>>()
+    private val decodeLock = Mutex()
 
     companion object {
         val bitmapOptions = BitmapFactory.Options().apply {
@@ -63,20 +63,17 @@ class VideoShotImageCache {
         }
     }
 
-    suspend fun getOrDecodeImage(imagesIndex: Int, imageData: ByteArray): Bitmap = coroutineScope {
-        memoryCache.get(imagesIndex)?.let { return@coroutineScope it }
-
-        val task = activeTasks.getOrPut(imagesIndex) {
-            async(Dispatchers.IO) {
-                val decoded = BitmapFactory.decodeByteArray(imageData, 0, imageData.size, bitmapOptions)
-                memoryCache.put(imagesIndex, decoded)
-                decoded
+    /**
+     * 已经开始的解码不随调用方取消，快速拖动时下一次马上就会用到；
+     * 还在排队的则可以取消，避免长按时积压一堆过时的解码。
+     */
+    suspend fun getOrDecodeImage(imagesIndex: Int, imageData: ByteArray): Bitmap {
+        memoryCache.get(imagesIndex)?.let { return it }
+        return decodeLock.withLock {
+            memoryCache.get(imagesIndex) ?: withContext(NonCancellable + Dispatchers.IO) {
+                BitmapFactory.decodeByteArray(imageData, 0, imageData.size, bitmapOptions)
+                    .also { memoryCache.put(imagesIndex, it) }
             }
-        }
-        try {
-            return@coroutineScope task.await()
-        } finally {
-            activeTasks.remove(imagesIndex)
         }
     }
 }

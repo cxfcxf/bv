@@ -1,11 +1,6 @@
 package dev.aaa1115910.bv.screen.search
 
 import android.content.res.Configuration
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.horizontalScroll
@@ -130,7 +125,7 @@ private fun SearchInputScreenContent(
         modifier = modifier,
         topBar = {
             Box(
-                modifier = Modifier.padding(start = 48.dp, top = 24.dp, bottom = 8.dp, end = 48.dp)
+                modifier = Modifier.padding(start = 36.dp, top = 16.dp, bottom = 4.dp, end = 48.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -139,7 +134,7 @@ private fun SearchInputScreenContent(
                 ) {
                     Text(
                         text = stringResource(R.string.search_input_title),
-                        fontSize = 48.sp
+                        fontSize = 28.sp
                     )
                 }
             }
@@ -290,15 +285,7 @@ private fun SearchHotwords(
                 }
             }
         }
-        AnimatedVisibility(
-            visible = showHotword,
-            enter = expandVertically(
-                expandFrom = Alignment.Top
-            ) + fadeIn(),
-            exit = shrinkVertically(
-                shrinkTowards = Alignment.Top
-            ) + fadeOut()
-        ) {
+        if (showHotword) {
             LazyColumn(
                 modifier = Modifier,
                 contentPadding = PaddingValues(vertical = 4.dp)

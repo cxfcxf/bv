@@ -1,6 +1,5 @@
 package dev.aaa1115910.bv.component.buttons
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -54,6 +53,7 @@ fun FavoriteButton(
 
     Button(
         modifier = modifier,
+        colors = focusButtonColors(),
         scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f),
         onClick = {
             if (showFavoriteDialog) return@Button
@@ -133,7 +133,7 @@ private fun FavoriteDialog(
                             },
                             leadingIcon = {
                                 Row {
-                                    AnimatedVisibility(visible = selected) {
+                                    if (selected) {
                                         Icon(
                                             modifier = Modifier.size(20.dp),
                                             imageVector = Icons.Rounded.Done,

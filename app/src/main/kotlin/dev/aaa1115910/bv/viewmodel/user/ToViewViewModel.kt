@@ -1,5 +1,6 @@
 package dev.aaa1115910.bv.viewmodel.user
 
+import dev.aaa1115910.bv.util.watchedFraction
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -112,7 +113,8 @@ class ToViewViewModel(
                             R.string.play_time_history,
                             (toViewItem.progress * 1000L).formatHourMinSec(),
                             (toViewItem.duration * 1000L).formatHourMinSec()
-                        )
+                        ),
+                        progress = watchedFraction(toViewItem.progress, toViewItem.duration)
                     )
                 )
             }

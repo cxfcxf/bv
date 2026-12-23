@@ -1,5 +1,6 @@
 package dev.aaa1115910.bv.viewmodel.index
 
+import kotlinx.coroutines.CancellationException
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -71,12 +72,9 @@ class PgcIndexViewModel(
     }
 
     private suspend fun loadData() {
+        if (!nextPage.hasNext) return
         updating = true
-        if (!nextPage.hasNext) {
-            updating = false
-            return
-        }
-        runCatching {
+        try {
             val result = pgcRepository.getPgcIndex(
                 pgcType = pgcType,
                 indexOrder = indexOrder,
@@ -97,13 +95,16 @@ class PgcIndexViewModel(
             indexResultItems.addAllWithMainContext(result.list)
             nextPage = result.nextPage
             logger.info { "load more $pgcType list success, size: ${result.list.size}" }
-        }.onFailure {
-            logger.fError { "Load $pgcType index list failed: ${it.stackTraceToString()}" }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            logger.fError { "Load $pgcType index list failed: ${e.stackTraceToString()}" }
             withContext(Dispatchers.Main) {
-                "加载 $pgcType 索引失败: ${it.localizedMessage}".toast(BVApp.context)
+                "加载 $pgcType 索引失败: ${e.localizedMessage}".toast(BVApp.context)
             }
+        } finally {
+            updating = false
         }
-        updating = false
     }
 
     fun clearData() {

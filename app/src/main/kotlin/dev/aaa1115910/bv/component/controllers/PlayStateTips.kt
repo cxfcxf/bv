@@ -12,6 +12,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -24,38 +30,62 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import dev.aaa1115910.bv.ui.theme.BVTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import java.util.Locale
 
 @Composable
 fun PlayStateTips(
     modifier: Modifier = Modifier,
-    isPlaying: Boolean,
+    isPaused: Boolean,
     isBuffering: Boolean,
+    isEnded: Boolean,
     isError: Boolean,
-    errorMessage: String? = null
+    errorMessage: String? = null,
+    networkSpeed: () -> Long = { 0L }
 ) {
     Box(
         modifier = modifier.fillMaxSize()
     ) {
-        if (!isPlaying && !isBuffering && !isError) {
-            PauseIcon(
-                modifier = Modifier
-                    .align(Alignment.Center)
-            )
-        }
-        if (isBuffering && !isError) {
-            BufferingTip(
-                modifier = Modifier
-                    .align(Alignment.Center),
-                speed = ""
-            )
-        }
-        if (isError) {
-            PlayErrorTip(
+        when {
+            isError -> PlayErrorTip(
                 modifier = Modifier.align(Alignment.Center),
                 errorMessage = errorMessage
             )
+
+            isPaused && !isEnded -> PauseIcon(modifier = Modifier.align(Alignment.Center))
+
+            isBuffering -> DelayedBufferingTip(
+                modifier = Modifier.align(Alignment.Center),
+                networkSpeed = networkSpeed
+            )
         }
     }
+}
+
+/** 很快就能缓冲好的情况不提示，否则每次拖动都会闪一下 */
+@Composable
+private fun DelayedBufferingTip(modifier: Modifier = Modifier, networkSpeed: () -> Long) {
+    val currentNetworkSpeed by rememberUpdatedState(networkSpeed)
+    var visible by remember { mutableStateOf(false) }
+    var speed by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        currentNetworkSpeed() // 首次读取只用来建立基准
+        delay(400)
+        visible = true
+        while (isActive) {
+            speed = currentNetworkSpeed().formatNetworkSpeed()
+            delay(800)
+        }
+    }
+
+    if (visible) BufferingTip(modifier = modifier, speed = speed)
+}
+
+internal fun Long.formatNetworkSpeed(): String = when {
+    this >= 1024 * 1024 -> String.format(Locale.US, "%.1f MB/s", this / 1024f / 1024f)
+    else -> "${this / 1024} KB/s"
 }
 
 @Composable
@@ -105,8 +135,9 @@ fun BufferingTip(
             )
             Text(
                 modifier = Modifier,
-                text = "缓冲中...$speed",
-                fontSize = 24.sp
+                text = "缓冲中  $speed",
+                fontSize = 20.sp,
+                color = Color.White
             )
         }
     }
@@ -135,6 +166,8 @@ fun PlayErrorTip(
             Text(text = " _(:з」∠)_")
             Spacer(modifier = Modifier.height(12.dp))
             Text(text = "错误信息：${errorMessage ?: "未知错误"}")
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(text = "按确认键重试", style = MaterialTheme.typography.titleMedium)
         }
     }
 }

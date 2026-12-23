@@ -28,10 +28,9 @@ import dev.aaa1115910.biliapi.http.BiliHttpApi
 import dev.aaa1115910.biliapi.repositories.VideoPlayRepository
 import dev.aaa1115910.bilisubtitle.SubtitleParser
 import dev.aaa1115910.bv.BVApp
-import dev.aaa1115910.bv.R
+import dev.aaa1115910.bv.BuildConfig
 import dev.aaa1115910.bv.component.controllers.DanmakuType
 import dev.aaa1115910.bv.entity.Audio
-import dev.aaa1115910.bv.entity.CdnType
 import dev.aaa1115910.bv.entity.PlayerType
 import dev.aaa1115910.bv.entity.Resolution
 import dev.aaa1115910.bv.entity.VideoAspectRatio
@@ -39,9 +38,13 @@ import dev.aaa1115910.bv.entity.VideoCodec
 import dev.aaa1115910.bv.entity.VideoListItem
 import dev.aaa1115910.bv.entity.proxy.ProxyArea
 import dev.aaa1115910.bv.player.AbstractVideoPlayer
+import dev.aaa1115910.bv.player.CdnScores
+import dev.aaa1115910.bv.player.CdnSelector
 import dev.aaa1115910.bv.player.VideoPlayerListener
 import dev.aaa1115910.bv.player.VideoPlayerOptions
 import dev.aaa1115910.bv.player.impl.exo.ExoPlayerFactory
+import dev.aaa1115910.bv.repository.PlayDataRepository
+import dev.aaa1115910.bv.repository.PlayDataRequest
 import dev.aaa1115910.bv.repository.VideoInfoRepository
 import dev.aaa1115910.bv.screen.settings.content.ActionAfterPlayItems
 import dev.aaa1115910.bv.ui.effect.PlayerUiEffect
@@ -58,6 +61,7 @@ import dev.aaa1115910.bv.util.fException
 import dev.aaa1115910.bv.util.fInfo
 import dev.aaa1115910.bv.util.fWarn
 import dev.aaa1115910.bv.util.formatHourMinSec
+import dev.aaa1115910.bv.util.orderCdnUrls
 import io.github.oshai.kotlinlogging.KotlinLogging
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
@@ -66,8 +70,6 @@ import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -90,7 +92,8 @@ import kotlin.coroutines.cancellation.CancellationException
 
 class VideoPlayerV3ViewModel(
     private val videoInfoRepository: VideoInfoRepository,
-    private val videoPlayRepository: VideoPlayRepository
+    private val videoPlayRepository: VideoPlayRepository,
+    private val playDataRepository: PlayDataRepository
 ) : ViewModel() {
     private val logger = KotlinLogging.logger { }
 
@@ -100,8 +103,6 @@ class VideoPlayerV3ViewModel(
         private set
 
     private var playData: PlayData? = null
-
-    private val detachedWorkScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private var danmakuConfig = DanmakuConfig()
     private val danmakuTypeFilter = TypeFilter()
@@ -121,6 +122,12 @@ class VideoPlayerV3ViewModel(
 
     private var activeSources: PlaybackSources? = null
 
+    /** 跳转后要等缓冲完才真正开始播放，届时让弹幕重新对齐到实际位置 */
+    private var danmakuNeedsSync = false
+    private var pendingResumeTip = false
+    private var nextEpisodeTarget: NextPlayTarget? = null
+    private var prefetchedForCid = 0L
+
     private var backToStartCountdownJob: Job? = null
     private var playNextCountdownJob: Job? = null
     private var previewTipCountdownJob: Job? = null
@@ -133,14 +140,21 @@ class VideoPlayerV3ViewModel(
                 it.copy(
                     playerState = PlayerState.Error(
                         error.message ?: "Unknown error"
-                    )
+                    ),
+                    isBuffering = false
                 )
             }
         }
 
         override fun onReady() {
             logger.info { "onReady" }
-            _uiState.update { it.copy(playerState = PlayerState.Ready) }
+            // 暂停时拖动不会再触发 onPlay，缓冲状态必须在这里清掉
+            _uiState.update {
+                it.copy(
+                    playerState = if (it.playWhenReady) PlayerState.Ready else PlayerState.Paused,
+                    isBuffering = false
+                )
+            }
 
             updatePlaySpeed(forceUpdate = true)
             startSeekerUpdater()
@@ -149,18 +163,32 @@ class VideoPlayerV3ViewModel(
         override fun onPlay() {
             logger.info { "onPlay" }
             danmakuPlayer?.start()
-            _uiState.update { it.copy(playerState = PlayerState.Playing, isBuffering = false) }
-
-            if (_uiState.value.lastPlayed > 0) {
-                seekToLastPlayed()
-                _uiState.update { it.copy(lastPlayed = 0) }
+            if (danmakuNeedsSync) {
+                danmakuNeedsSync = false
+                videoPlayer?.let { danmakuPlayer?.seekTo(it.currentPosition) }
             }
+            _uiState.update {
+                it.copy(playerState = PlayerState.Playing, isBuffering = false, lastPlayed = 0)
+            }
+            if (pendingResumeTip) {
+                pendingResumeTip = false
+                showBackToStartTip()
+            }
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean) {
+            _uiState.update { it.copy(playWhenReady = playWhenReady) }
         }
 
         override fun onPause() {
             logger.info { "onPause" }
             danmakuPlayer?.pause()
-            _uiState.update { it.copy(playerState = PlayerState.Paused) }
+            _uiState.update {
+                // 播完和出错时播放器也会紧跟着回调"停止播放"，不能把这两个状态盖掉
+                val finished =
+                    it.playerState == PlayerState.Ended || it.playerState is PlayerState.Error
+                if (finished) it else it.copy(playerState = PlayerState.Paused)
+            }
         }
 
         override fun onBuffering() {
@@ -174,7 +202,7 @@ class VideoPlayerV3ViewModel(
             danmakuPlayer?.pause()
             stopSeekerUpdater()
 
-            _uiState.update { it.copy(playerState = PlayerState.Ended) }
+            _uiState.update { it.copy(playerState = PlayerState.Ended, isBuffering = false) }
             viewModelScope.launch {
                 _uiEffect.emit(PlayerUiEffect.PlayEnded)
             }
@@ -271,14 +299,8 @@ class VideoPlayerV3ViewModel(
         videoPlayer = null
 
         val options = VideoPlayerOptions(
-            userAgent = when (Prefs.playbackApiType) {
-                ApiType.Web -> context.getString(R.string.video_player_user_agent_http)
-                ApiType.App -> context.getString(R.string.video_player_user_agent_client)
-            },
-            referer = when (Prefs.playbackApiType) {
-                ApiType.Web -> context.getString(R.string.video_player_referer)
-                ApiType.App -> null
-            },
+            userAgent = PlayDataRepository.mediaUserAgent(),
+            referer = PlayDataRepository.mediaReferer(),
             enableFfmpegAudioRenderer = Prefs.enableFfmpegAudioRenderer,
             enableSoftwareVideoDecoder = Prefs.enableSoftwareVideoDecoder
         )
@@ -292,7 +314,8 @@ class VideoPlayerV3ViewModel(
     }
 
     fun detachPlayer() {
-        syncProgress(scope = detachedWorkScope, isDetaching = true)
+        // 走到这里时 viewModelScope 已经取消，退出前最后一次进度必须交给应用级 scope，否则发不出去
+        syncProgress(scope = BVApp.applicationScope, isDetaching = true)
 
         activeSources = null
         videoPlayer?.release()
@@ -388,10 +411,8 @@ class VideoPlayerV3ViewModel(
                 // 执行播放逻辑
                 activeSources = mediaUrls
                 player.setSources(mediaUrls)
-                player.prepare()
-                if (currentPosition > 0) {
-                    player.seekTo(currentPosition)
-                }
+                danmakuNeedsSync = true
+                player.prepare(currentPosition)
                 player.start()
             }
         }
@@ -513,17 +534,54 @@ class VideoPlayerV3ViewModel(
 
     fun cancelPlayNext() {
         playNextCountdownJob?.cancel()
+        nextEpisodeTarget = null
         _uiState.update { it.copy(showSkipToNextEp = false) }
+    }
+
+    /** 倒计时期间按确认键，不等了直接播 */
+    fun playNextNow() {
+        val target = nextEpisodeTarget ?: return
+        cancelPlayNext()
+        playNextTarget(target)
+    }
+
+    /** 播放。已播完则从头重播，出错则重新取流 */
+    fun play() {
+        when (_uiState.value.playerState) {
+            is PlayerState.Error -> retryPlayback()
+            PlayerState.Ended -> {
+                cancelPlayNext()
+                seekToTime(0)
+                videoPlayer?.start()
+            }
+
+            else -> videoPlayer?.start()
+        }
+    }
+
+    /** 重新获取播放地址，从出错的位置继续 */
+    fun retryPlayback() {
+        val state = _uiState.value
+        // 还没拿到片源就失败时，播放器里留着的是上一个视频的进度，不能用
+        val sourceLoaded = activeSources != null
+        val position = if (sourceLoaded) videoPlayer?.currentPosition ?: 0L else 0L
+        logger.fInfo { "Retry playback at ${position}ms" }
+
+        playDataRepository.invalidate(playDataRequest(state.aid, state.cid, state.epid))
+        _uiState.update {
+            it.copy(
+                playerState = PlayerState.Ready,
+                lastPlayed = if (position > 0) position.toInt() else it.lastPlayed
+            )
+        }
+        loadVideoWithResources(reloadExtras = !sourceLoaded)
     }
 
     fun backToStart() {
         backToStartCountdownJob?.cancel()
         _uiState.update { it.copy(showBackToStart = false) }
 
-        videoPlayer?.seekTo(0)
-        danmakuPlayer?.seekTo(0)
-        // akdanmaku 会在跳转后立即播放，如果需要缓冲则会导致弹幕不同步
-        danmakuPlayer?.pause()
+        seekToTime(0)
     }
 
     /**
@@ -547,10 +605,12 @@ class VideoPlayerV3ViewModel(
         danmakuPlayer?.seekTo(time)
         // akdanmaku 会在跳转后立即播放，如果需要缓冲则会导致弹幕不同步
         danmakuPlayer?.pause()
+        danmakuNeedsSync = true
     }
 
     fun playNewVideo(newVideo: VideoListItem) {
         videoPlayer?.pause()
+        cancelPlayNext()
 
         val state = _uiState.value
 
@@ -584,7 +644,9 @@ class VideoPlayerV3ViewModel(
                 epid = newVideo.epid,
                 seasonId = newVideo.seasonId ?: 0,
                 title = newVideo.title,
-                isBuffering = true,
+                playerState = PlayerState.Ready,
+                lastPlayed = 0,
+                showBackToStart = false,
                 videoShot = null,
                 danmakuMask = null,
                 subtitleList = emptyList(),
@@ -601,17 +663,21 @@ class VideoPlayerV3ViewModel(
         syncProgress(scope = viewModelScope, updateLocal = false)
     }
 
-    fun loadVideoWithResources() {
+    /** @param reloadExtras 是否一并加载弹幕、字幕等附属资源 */
+    fun loadVideoWithResources(reloadExtras: Boolean = true) {
         val state = _uiState.value
         val avid = state.aid
         val cid = state.cid
         val epid = state.epid
 
         activeSources = null
+        pendingResumeTip = false
+        _uiState.update { it.copy(isBuffering = true) }
         loadVideoJob?.cancel()
         loadVideoJob = viewModelScope.launch(Dispatchers.IO) {
             try {
-                resolveUrlsAndPlay(avid, cid, epid)
+                resolveUrlsAndPlay(avid, cid, epid, showResumeTip = reloadExtras)
+                if (!reloadExtras) return@launch
 
                 launch {
                     updateSubtitle()
@@ -631,18 +697,23 @@ class VideoPlayerV3ViewModel(
                 logger.error(e) { "Loading video data error: $e" }
 
                 _uiState.update {
-                    it.copy(playerState = PlayerState.Error(e.message ?: "未知错误"))
+                    it.copy(
+                        playerState = PlayerState.Error(e.message ?: "未知错误"),
+                        isBuffering = false
+                    )
                 }
             }
         }
     }
 
-    private suspend fun resolveUrlsAndPlay(avid: Long, cid: Long, epid: Int? = 0) {
+    private suspend fun resolveUrlsAndPlay(
+        avid: Long, cid: Long, epid: Int?, showResumeTip: Boolean
+    ) {
         try {
             val mediaUrls = fetchPlaybackSources(avid, cid, epid ?: 0)
 
             withContext(Dispatchers.Main) {
-                executePlayback(mediaUrls)
+                executePlayback(mediaUrls, showResumeTip)
                 logger.info { "Video source loaded successfully" }
             }
         } catch (e: CancellationException) {
@@ -680,10 +751,13 @@ class VideoPlayerV3ViewModel(
 
         return runCatching {
             // 1. 获取播放数据
-            val playData = fetchPlayData(avid, cid, epid, preferApi, proxyArea)
+            val playData = playDataRepository.get(
+                playDataRequest(avid, cid, epid, preferApi, proxyArea)
+            )
             this@VideoPlayerV3ViewModel.playData = playData
 
-            logger.fInfo { "Load play data response success. Play data: $playData" }
+            logger.fInfo { "Load play data success: videos=${playData.dashVideos.size}, " +
+                    "audios=${playData.dashAudios.size}, duration=${playData.durationSeconds}s" }
 
             // 2. 解析并去重可用的清晰度 (使用 associate 替代 forEach + mutableMap)
             val resolutionMap = buildMap {
@@ -747,27 +821,20 @@ class VideoPlayerV3ViewModel(
         }.getOrThrow()
     }
 
-    private suspend fun fetchPlayData(
-        avid: Long, cid: Long, epid: Int, preferApi: ApiType, proxyArea: ProxyArea
-    ): PlayData {
-        return if (_uiState.value.fromSeason) {
-            videoPlayRepository.getPgcPlayData(
-                aid = avid,
-                cid = cid,
-                epid = epid,
-                preferCodec = Prefs.defaultVideoCodec.toBiliApiCodeType(),
-                preferApiType = preferApi,
-                enableProxy = Prefs.enableProxy,
-                proxyArea = proxyArea.toQueryParam()
-            )
-        } else {
-            videoPlayRepository.getPlayData(
-                aid = avid,
-                cid = cid,
-                preferApiType = preferApi
-            )
-        }
-    }
+    private fun playDataRequest(
+        aid: Long,
+        cid: Long,
+        epid: Int?,
+        apiType: ApiType = Prefs.playbackApiType,
+        proxyArea: ProxyArea = _uiState.value.proxyArea
+    ) = PlayDataRequest(
+        aid = aid,
+        cid = cid,
+        epid = epid ?: 0,
+        fromSeason = _uiState.value.fromSeason,
+        proxyArea = proxyArea,
+        apiType = apiType
+    )
 
     /**
      * 自适应要求同一编码下有多条带分段索引的流。代理播放必须固定线路，
@@ -928,13 +995,14 @@ class VideoPlayerV3ViewModel(
             audioUrl = audioUrl?.replaceUrlDomainWithAliCdn()
         } else {
             // 如果未通过网络代理获得播放地址，才判断是否应该替换为官方 cdn
-            videoUrl = selectOfficialCdnUrl(videoUrls.filterNotNull())
-            audioUrl = if (audioUrls.isNotEmpty()) selectOfficialCdnUrl(audioUrls) else null
+            videoUrl = orderedCdnUrls(videoUrls.filterNotNull()).first()
+            audioUrl = orderedCdnUrls(audioUrls).firstOrNull()
         }
 
         logger.fInfo { "Audio encoding：${(Audio.fromCode(audioItem?.codecId ?: 0))}" }
-        logger.info { "Video url: $videoUrl" }
-        logger.info { "Audio url: $audioUrl" }
+        logger.fInfo {
+            "Selected cdn: video=${CdnScores.hostOf(videoUrl)}, audio=${audioUrl?.let(CdnScores::hostOf)}"
+        }
 
         _uiState.update {
             it.copy(
@@ -947,9 +1015,9 @@ class VideoPlayerV3ViewModel(
         // their configured route, so do not mix direct backups into proxy playback.
         val proxied = Prefs.enableProxy && state.proxyArea != ProxyArea.MainLand
         val resolvedVideoUrls =
-            (listOf(videoUrl) + if (proxied) emptyList() else videoUrls.filterNotNull()).distinct()
+            if (proxied) listOf(videoUrl) else orderedCdnUrls(videoUrls.filterNotNull())
         val resolvedAudioUrls =
-            (listOfNotNull(audioUrl) + if (proxied) emptyList() else audioUrls).distinct()
+            if (proxied) listOfNotNull(audioUrl) else orderedCdnUrls(audioUrls)
         return PlaybackSources(
             videoUrls = resolvedVideoUrls,
             audioUrls = resolvedAudioUrls,
@@ -979,15 +1047,13 @@ class VideoPlayerV3ViewModel(
         }
     }
 
-    /**
-     * 只有 Web 接口返回 segmentBase。所有镜像地址都写进 manifest，播放器可自行
-     * 在其间故障转移，因此这条路径不再需要 [recoverSource]。
-     */
     /** 主线流优先，其余镜像跟在后面，全部写进 manifest 供播放器故障转移 */
-    private fun orderedCdnUrls(baseUrl: String, backUrls: List<String>): List<String> {
-        val all = (listOf(baseUrl) + backUrls).distinct()
-        return (listOf(selectOfficialCdnUrl(all)) + all).distinct()
-    }
+    private fun orderedCdnUrls(urls: List<String>): List<String> = orderCdnUrls(
+        urls = urls,
+        preferredKeyword = Prefs.preferredCdn.urlKeyword,
+        preferOfficial = Prefs.preferOfficialCdn,
+        scores = CdnSelector.scores
+    )
 
     /**
      * 只有 Web 接口返回 segmentBase。所有镜像地址都写进 manifest，播放器可自行
@@ -1014,7 +1080,7 @@ class VideoPlayerV3ViewModel(
             val urls = if (item == selectedVideo) {
                 selectedVideoUrls
             } else {
-                orderedCdnUrls(item.baseUrl, item.backUrl)
+                orderedCdnUrls(listOf(item.baseUrl) + item.backUrl)
             }
             if (urls.isEmpty()) return@mapNotNull null
             DashTrack(
@@ -1058,6 +1124,8 @@ class VideoPlayerV3ViewModel(
                 "position=${failure.dataSpec.position}, cause=${failure.cause}"
         }
 
+        CdnSelector.scores.markFailed(CdnScores.hostOf(failedUrl))
+
         // DASH 的 manifest 里已经列了所有镜像，但播放器内部的转移并不总能兜住
         // "unexpected end of stream" 这类错误，仍需在这里剔除故障站点后重建。
         val currentDash = current.dash
@@ -1087,22 +1155,28 @@ class VideoPlayerV3ViewModel(
         }
         _uiState.update { it.copy(isBuffering = true) }
         player.setSources(next)
-        player.prepare()
-        player.seekTo(position)
+        danmakuNeedsSync = true
+        player.prepare(position)
         player.start()
         return true
     }
 
-    private fun executePlayback(mediaUrls: PlaybackSources) {
+    private fun executePlayback(mediaUrls: PlaybackSources, showResumeTip: Boolean) {
         val player = videoPlayer ?: run {
             logger.error { "VideoPlayer is not initialized!" }
             return
         }
 
-        logger.info { "Execute playback -> Video: ${mediaUrls.videoUrl}, Audio: ${mediaUrls.audioUrl}" }
+        val startPosition = resumePositionMs(
+            lastPlayedMs = _uiState.value.lastPlayed.toLong(),
+            durationMs = (playData?.durationSeconds ?: 0) * 1000L
+        )
+        logger.fInfo { "Execute playback from ${startPosition.formatHourMinSec()}" }
         activeSources = mediaUrls
+        pendingResumeTip = showResumeTip && startPosition > 0
+        danmakuNeedsSync = startPosition > 0
         player.setSources(mediaUrls)
-        player.prepare()
+        player.prepare(startPosition)
         player.start()
     }
 
@@ -1184,6 +1258,8 @@ class VideoPlayerV3ViewModel(
 
         val currentTime = (player.currentPosition.coerceAtLeast(0) / 1000).toInt()
         val totalTime = (player.duration.coerceAtLeast(0) / 1000).toInt()
+        // 还没加载出来就退出时时长为 0，此时上报会被当成"已看完"，把原有进度冲掉
+        if (totalTime <= 0) return
         val reportTime = if (currentTime >= totalTime) -1 else currentTime
 
         if (updateLocal) {
@@ -1365,6 +1441,7 @@ class VideoPlayerV3ViewModel(
 
     private fun startNextEpisodeCountdown(target: NextPlayTarget) {
         playNextCountdownJob?.cancel()
+        nextEpisodeTarget = target
 
         playNextCountdownJob = viewModelScope.launch {
             _uiState.update {
@@ -1375,7 +1452,6 @@ class VideoPlayerV3ViewModel(
             delay(5000)
 
             playNextTarget(target)
-            _uiState.update { it.copy(showSkipToNextEp = false) }
         }
     }
 
@@ -1435,15 +1511,7 @@ class VideoPlayerV3ViewModel(
         }
     }
 
-    private fun seekToLastPlayed() {
-        val time = _uiState.value.lastPlayed.toLong()
-        logger.fInfo { "Back to history: ${time.formatHourMinSec()}" }
-
-        videoPlayer?.seekTo(time)
-        danmakuPlayer?.seekTo(time)
-        // akdanmaku 会在跳转后立即播放，如果需要缓冲则会导致弹幕不同步
-        danmakuPlayer?.pause()
-
+    private fun showBackToStartTip() {
         _uiState.update { it.copy(showBackToStart = true) }
 
         backToStartCountdownJob?.cancel()
@@ -1468,9 +1536,37 @@ class VideoPlayerV3ViewModel(
                 totalDuration = duration,
                 currentTime = currentPos,
                 bufferedPercentage = player.bufferedPercentage,
-                debugInfo = player.debugInfo
+                debugInfo = if (BuildConfig.DEBUG) player.debugInfo else ""
             )
         }
+        if (duration > 0 && duration - currentPos < PREFETCH_NEXT_BEFORE_END_MS) prefetchNext()
+    }
+
+    /** 快播完时提前取好下一集的地址，衔接时不用再等 */
+    private fun prefetchNext() {
+        val state = _uiState.value
+        if (prefetchedForCid == state.cid) return
+        prefetchedForCid = state.cid
+
+        val related = state.relatedVideos.firstOrNull()
+        val relatedCid = related?.cid
+        when (Prefs.actionAfterPlay) {
+            ActionAfterPlayItems.Pause, ActionAfterPlayItems.Exit -> return
+            ActionAfterPlayItems.PlayRelated -> if (related != null && relatedCid != null) {
+                playDataRepository.prefetch(playDataRequest(related.avid, relatedCid, null))
+                return
+            }
+
+            ActionAfterPlayItems.PlayNext -> {}
+        }
+        val request = when (val next = state.adjacentEpisode(forward = true)) {
+            is AdjacentEpisode.Page -> playDataRequest(next.parent.aid, next.page.cid, null)
+            is AdjacentEpisode.Video ->
+                playDataRequest(next.video.aid, next.video.cid, next.video.epid)
+
+            null -> return
+        }
+        playDataRepository.prefetch(request)
     }
 
     private fun startClockUpdater() {
@@ -1488,40 +1584,6 @@ class VideoPlayerV3ViewModel(
         val hour = calendar.get(Calendar.HOUR_OF_DAY)
         val minute = calendar.get(Calendar.MINUTE)
         _uiState.update { it.copy(clock = Pair(hour, minute)) }
-    }
-
-    private fun selectOfficialCdnUrl(urls: List<String>): String {
-        val preferredCdn = Prefs.preferredCdn
-
-        // If a specific CDN is chosen, try to find a matching URL first
-        if (preferredCdn != CdnType.Auto) {
-            val keyword = preferredCdn.urlKeyword!!
-            val match = urls.firstOrNull { it.contains(keyword) }
-            if (match != null) {
-                logger.fInfo { "selected preferred cdn ($preferredCdn): $match" }
-                return match
-            }
-            logger.fInfo { "preferred cdn ($preferredCdn) not found in urls, falling back" }
-        }
-
-        if (!Prefs.preferOfficialCdn) {
-            logger.fInfo { "doesn't need to filter official cdn url, select the first url" }
-            return urls.first()
-        }
-        val filteredUrls = urls
-            .filter { !it.contains(".mcdn.bilivideo.") }
-            .filter { !it.contains(".szbdyd.com") }
-            .filter {
-                !Regex("^(https?://)?(\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}(:\\d{1,5})?)(/[a-zA-Z0-9_./-]*)?(\\?.*)?$")
-                    .matches(it)
-            }
-        if (filteredUrls.isEmpty()) {
-            logger.fInfo { "doesn't find any official cdn url, select the first url" }
-            return urls.first()
-        } else {
-            logger.fInfo { "filtered official cdn urls: $filteredUrls" }
-            return filteredUrls.first()
-        }
     }
 
     private fun String.replaceUrlDomainWithAliCdn(): String {
@@ -1556,10 +1618,18 @@ class VideoPlayerV3ViewModel(
         val audio: Audio      // 音频配置
     )
 
-    override fun onCleared() {
-        super.onCleared()
-        detachedWorkScope.cancel()
+    companion object {
+        private const val PREFETCH_NEXT_BEFORE_END_MS = 30_000L
+        private const val RESTART_IF_REMAINING_MS = 5_000L
+
+        /** 上次几乎看完的，从头播放，免得一打开就结束 */
+        internal fun resumePositionMs(lastPlayedMs: Long, durationMs: Long): Long = when {
+            lastPlayedMs <= 0 -> 0
+            durationMs > 0 && lastPlayedMs > durationMs - RESTART_IF_REMAINING_MS -> 0
+            else -> lastPlayedMs
+        }
     }
+
 }
 
 sealed interface DanmakuSettingAction {

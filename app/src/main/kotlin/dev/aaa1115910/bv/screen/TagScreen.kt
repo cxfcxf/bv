@@ -1,7 +1,6 @@
 package dev.aaa1115910.bv.screen
 
 import android.app.Activity
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -113,7 +112,7 @@ fun TagScreen(
                             ),
                             color = Color.White.copy(alpha = 0.6f)
                         )
-                        AnimatedVisibility(visible = uiState.value.noMore) {
+                        if (uiState.value.noMore) {
                             Text(
                                 text = stringResource(R.string.load_data_no_more),
                                 color = Color.White.copy(alpha = 0.6f)

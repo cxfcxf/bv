@@ -1,11 +1,6 @@
 package dev.aaa1115910.bv.screen
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -186,12 +181,7 @@ fun LivePlayerScreen(
             }
         }
 
-        AnimatedVisibility(
-            modifier = Modifier.align(Alignment.BottomStart),
-            visible = showInfo,
-            enter = fadeIn(),
-            exit = fadeOut()
-        ) {
+        if (showInfo) Box(modifier = Modifier.align(Alignment.BottomStart)) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -216,12 +206,7 @@ fun LivePlayerScreen(
         }
 
         // 清晰度选单，按 OK/菜单键打开
-        AnimatedVisibility(
-            modifier = Modifier.align(Alignment.CenterEnd),
-            visible = showQualityMenu,
-            enter = slideInHorizontally { it },
-            exit = slideOutHorizontally { it }
-        ) {
+        if (showQualityMenu) Box(modifier = Modifier.align(Alignment.CenterEnd)) {
             Column(
                 modifier = Modifier
                     .fillMaxHeight()

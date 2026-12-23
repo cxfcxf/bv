@@ -278,6 +278,7 @@
     <string name="settings_storage_calculating">计算中</string>
     <string name="settings_storage_crash_logs">崩溃日志</string>
     <string name="settings_storage_image_cache">图片缓存</string>
+    <string name="settings_storage_media_cache">视频缓存</string>
     <string name="settings_storage_libvlc_files">LibVLC 文件</string>
     <string name="settings_storage_others_cache">其他缓存</string>
     <string name="settings_ui_density_text">更改整个应用的大小缩放</string>

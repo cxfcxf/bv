@@ -1,12 +1,5 @@
 package dev.aaa1115910.bv.component
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedContentScope
-import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -118,22 +111,16 @@ fun Carousel(
     itemCount: Int,
     modifier: Modifier = Modifier,
     autoScrollInterval: Long = CarouselDefaults.TimeToDisplayItemMillis,
-    contentTransformStartToEnd: ContentTransform = fadeIn(tween(1000))
-        .togetherWith(fadeOut(tween(1000))),
-    contentTransformEndToStart: ContentTransform = fadeIn(tween(1000))
-        .togetherWith(fadeOut(tween(1000))),
     onClick: (index: Int) -> Unit,
-    content: @Composable AnimatedContentScope.(index: Int) -> Unit
+    content: @Composable (index: Int) -> Unit
 ) {
     var hasFocus by remember { mutableStateOf(false) }
-    var isMovingBackward by remember { mutableStateOf(false) }
     var currentIndex by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(currentIndex, itemCount) {
         while (true) {
             delay(autoScrollInterval)
             if (itemCount == 0 || hasFocus) continue
-            isMovingBackward = false
             currentIndex = (currentIndex + 1) % itemCount
         }
     }
@@ -148,14 +135,13 @@ fun Carousel(
                 when {
                     itemCount == 0 -> false
                     it.type == KeyEventType.KeyUp -> false
-                    it.key == Key.DirectionLeft -> {
-                        isMovingBackward = true
-                        currentIndex = (currentIndex - 1 + itemCount) % itemCount
+                    // 第一张时放行左键，否则焦点永远出不去、回不到侧栏
+                    it.key == Key.DirectionLeft && currentIndex > 0 -> {
+                        currentIndex = currentIndex - 1
                         true
                     }
 
                     it.key == Key.DirectionRight -> {
-                        isMovingBackward = false
                         currentIndex = (currentIndex + 1) % itemCount
                         true
                     }
@@ -164,19 +150,7 @@ fun Carousel(
                 }
             }
     ) {
-        AnimatedContent(
-            targetState = currentIndex,
-            transitionSpec = {
-                if (isMovingBackward) {
-                    contentTransformEndToStart
-                } else {
-                    contentTransformStartToEnd
-                }
-            },
-            label = "CarouselAnimation"
-        ) { activeItemIndex ->
-            if (itemCount > 0) content(activeItemIndex)
-        }
+        if (itemCount > 0) content(currentIndex.coerceIn(0, itemCount - 1))
         CarouselDefaults.IndicatorRow(
             itemCount = itemCount,
             activeItemIndex = currentIndex,

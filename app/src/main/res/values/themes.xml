@@ -7,7 +7,15 @@
     </style>
 
     <style name="Theme.BV" parent="Theme.Material3.DayNight.NoActionBar">
-        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:windowAnimationStyle">@style/BVNoActivityAnimation</item>
+    </style>
 
+    <!-- 页面之间直接切换，电视上的过场动画只会让人觉得慢 -->
+    <style name="BVNoActivityAnimation" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@null</item>
+        <item name="android:activityOpenExitAnimation">@null</item>
+        <item name="android:activityCloseEnterAnimation">@null</item>
+        <item name="android:activityCloseExitAnimation">@null</item>
     </style>
 </resources>

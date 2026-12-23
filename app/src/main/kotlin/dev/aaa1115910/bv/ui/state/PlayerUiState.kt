@@ -37,6 +37,7 @@ data class PlayerUiState(
     // 播放状态
     val playerState: PlayerState = PlayerState.Ready,
     val isBuffering: Boolean = false, // 缓冲和暂停会同时出现，故单独列出
+    val playWhenReady: Boolean = true, // 用户希望播放还是暂停，缓冲期间不变
     // 进度条缩略图
     val videoShot: VideoShot? = null,
     // 播放器时钟

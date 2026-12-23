@@ -1,7 +1,6 @@
 package dev.aaa1115910.bv.screen.user
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -121,7 +120,7 @@ private fun FilterDialogFilterChip(
         content = label,
         leadingIcon = {
             Row {
-                AnimatedVisibility(visible = selected) {
+                if (selected) {
                     Icon(
                         modifier = Modifier.size(20.dp),
                         imageVector = Icons.Rounded.Done,

@@ -1,6 +1,5 @@
 package dev.aaa1115910.bv.component.pgc
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -237,7 +236,7 @@ private fun IndexFilterChip(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AnimatedVisibility(visible = selected) {
+            if (selected) {
                 Icon(
                     modifier = Modifier.size(20.dp),
                     imageVector = Icons.Default.Check,

@@ -19,6 +19,7 @@ fun CoinButton(
     Button(
         modifier = modifier,
         onClick = onClick,
+        colors = focusButtonColors(),
         scale = ButtonDefaults.scale(focusedScale = 1f, pressedScale = 1f),
     ) {
         Icon(

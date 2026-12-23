@@ -1,6 +1,8 @@
 package dev.aaa1115910.bv.player.impl.exo
 
 import android.content.Context
+import android.net.Uri
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -30,7 +32,7 @@ import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import dev.aaa1115910.bv.player.AbstractVideoPlayer
 import dev.aaa1115910.bv.player.DashTrack
-import dev.aaa1115910.bv.player.OkHttpUtil
+import dev.aaa1115910.bv.player.MediaNetwork
 import dev.aaa1115910.bv.player.VideoPlayerOptions
 import dev.aaa1115910.bv.player.formatMinSec
 
@@ -42,12 +44,21 @@ class ExoMediaPlayer(
     var mPlayer: ExoPlayer? = null
     protected var mMediaSource: MediaSource? = null
 
+    /** 直播用，不经过磁盘缓存 */
     @OptIn(UnstableApi::class)
-    private val dataSourceFactory =
-        OkHttpDataSource.Factory(OkHttpUtil.generateCustomSslOkHttpClient(context)).apply {
+    private val networkDataSourceFactory =
+        OkHttpDataSource.Factory(MediaNetwork.client(context)).apply {
             options.userAgent?.let { setUserAgent(it) }
             options.referer?.let { setDefaultRequestProperties(mapOf("referer" to it)) }
         }
+
+    @OptIn(UnstableApi::class)
+    private val vodDataSourceFactory by lazy {
+        MediaNetwork.cachedFactory(context, networkDataSourceFactory)
+    }
+
+    private var lastReceivedBytes = 0L
+    private var lastReceivedAtMs = 0L
 
     init {
         initPlayer()
@@ -94,7 +105,7 @@ class ExoMediaPlayer(
             .setBufferDurationsMs(
                 BUFFER_MS,
                 BUFFER_MS,
-                DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
+                BUFFER_FOR_PLAYBACK_MS,
                 BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS
             )
             .setTargetBufferBytes(targetBufferBytes)
@@ -126,11 +137,11 @@ class ExoMediaPlayer(
     @OptIn(UnstableApi::class)
     override fun playUrl(videoUrl: String?, audioUrl: String?) {
         val videoMediaSource = videoUrl?.let {
-            ProgressiveMediaSource.Factory(dataSourceFactory)
+            ProgressiveMediaSource.Factory(vodDataSourceFactory)
                 .createMediaSource(MediaItem.fromUri(it))
         }
         val audioMediaSource = audioUrl?.let {
-            ProgressiveMediaSource.Factory(dataSourceFactory)
+            ProgressiveMediaSource.Factory(vodDataSourceFactory)
                 .createMediaSource(MediaItem.fromUri(it))
         }
 
@@ -141,11 +152,11 @@ class ExoMediaPlayer(
     @OptIn(UnstableApi::class)
     override fun playLiveUrl(url: String) {
         mMediaSource = if (url.contains(".m3u8")) {
-            HlsMediaSource.Factory(dataSourceFactory)
+            HlsMediaSource.Factory(networkDataSourceFactory)
                 .setAllowChunklessPreparation(true)
                 .createMediaSource(MediaItem.fromUri(url))
         } else {
-            ProgressiveMediaSource.Factory(dataSourceFactory)
+            ProgressiveMediaSource.Factory(networkDataSourceFactory)
                 .createMediaSource(MediaItem.fromUri(url))
         }
     }
@@ -173,7 +184,9 @@ class ExoMediaPlayer(
             /* location = */ null,
             /* periods = */ listOf(Period(null, 0, adaptationSets))
         )
-        mMediaSource = DashMediaSource.Factory(dataSourceFactory).createMediaSource(manifest)
+        mMediaSource = DashMediaSource.Factory(vodDataSourceFactory)
+            .setLoadErrorHandlingPolicy(CdnFallbackPolicy())
+            .createMediaSource(manifest)
     }
 
     @OptIn(UnstableApi::class)
@@ -218,7 +231,11 @@ class ExoMediaPlayer(
         return Representation.newInstance(
             /* revisionId = */ Representation.REVISION_ID_DEFAULT,
             format,
-            urls.map { BaseUrl(it) },
+            // 优先级必须逐条递增：同优先级时播放器会在镜像里随机挑一条，
+            // 用户选的线路形同虚设；而且只有存在多个优先级时才会触发线路故障转移
+            urls.mapIndexed { index, url ->
+                BaseUrl(url, Uri.parse(url).host ?: url, index + 1, BaseUrl.DEFAULT_WEIGHT)
+            },
             segmentBase
         )
     }
@@ -233,8 +250,11 @@ class ExoMediaPlayer(
     }
 
     @OptIn(UnstableApi::class)
-    override fun prepare() {
-        mPlayer?.setMediaSource(mMediaSource!!)
+    override fun prepare(startPositionMs: Long) {
+        val source = mMediaSource!!
+        // 直接从目标位置开始加载；先从头加载再 seek 会白白下载并丢弃开头的数据
+        if (startPositionMs > 0) mPlayer?.setMediaSource(source, startPositionMs)
+        else mPlayer?.setMediaSource(source)
         mPlayer?.prepare()
     }
 
@@ -256,6 +276,9 @@ class ExoMediaPlayer(
 
     override val isPlaying: Boolean
         get() = mPlayer?.isPlaying == true
+
+    override val playWhenReady: Boolean
+        get() = mPlayer?.playWhenReady == true
 
     override fun seekTo(time: Long) {
         mPlayer?.seekTo(time)
@@ -281,8 +304,19 @@ class ExoMediaPlayer(
         set(value) {
             mPlayer?.setPlaybackSpeed(value)
         }
+
+    /** 距上次读取这段时间内的平均下行速度，字节/秒 */
     override val tcpSpeed: Long
-        get() = 0L
+        get() {
+            val bytes = MediaNetwork.receivedBytes()
+            val now = SystemClock.elapsedRealtime()
+            val elapsed = now - lastReceivedAtMs
+            val speed = if (lastReceivedAtMs == 0L || elapsed !in 1..5_000) 0L
+            else (bytes - lastReceivedBytes).coerceAtLeast(0) * 1000 / elapsed
+            lastReceivedBytes = bytes
+            lastReceivedAtMs = now
+            return speed
+        }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
         when (playbackState) {
@@ -299,6 +333,10 @@ class ExoMediaPlayer(
         } else {
             mPlayerEventListener?.onPause()
         }
+    }
+
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        mPlayerEventListener?.onPlayWhenReadyChanged(playWhenReady)
     }
 
     override fun onSeekBackIncrementChanged(seekBackIncrementMs: Long) {
@@ -344,7 +382,13 @@ class ExoMediaPlayer(
 
     companion object {
         private const val BUFFER_MS = 120_000
-        private const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 5_000
+
+        // 起播和拖动后只要这么多数据就开始播放，下载会在播放的同时继续
+        private const val BUFFER_FOR_PLAYBACK_MS = 600
+
+        // 真正卡顿过才用这个值，留出余量避免反复卡
+        private const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 2_500
+
         private const val MAX_TARGET_BUFFER_BYTES = 64L * 1024 * 1024
     }
 }

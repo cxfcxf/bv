@@ -28,6 +28,7 @@ import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Text
 import dev.aaa1115910.bv.R
 import dev.aaa1115910.bv.component.settings.SettingListItem
+import dev.aaa1115910.bv.player.MediaNetwork
 import dev.aaa1115910.bv.screen.settings.SettingsMenuNavItem
 import dev.aaa1115910.bv.util.LogCatcherUtil
 import dev.aaa1115910.bv.util.fInfo
@@ -46,6 +47,7 @@ fun StorageSetting(
 
     var loading by remember { mutableStateOf(false) }
     var imageCacheSize by remember { mutableLongStateOf(0L) }
+    var mediaCacheSize by remember { mutableLongStateOf(0L) }
     var updateCacheSize by remember { mutableLongStateOf(0L) }
     var crashLogsSize by remember { mutableLongStateOf(0L) }
     //var libVLCCacheSize by remember { mutableLongStateOf(0L) }
@@ -64,6 +66,7 @@ fun StorageSetting(
         //val libVLCFileDir = File(context.filesDir, "vlc_libs")
 
         imageCacheSize = getFolderSize(imageCacheDir)
+        mediaCacheSize = MediaNetwork.cacheSize(context)
         updateCacheSize = getFolderSize(updateCacheDir)
         crashLogsSize = getFolderSize(crashLogsDir)
         //libVLCCacheSize = getFolderSize(libVLCCacheDir)
@@ -74,6 +77,11 @@ fun StorageSetting(
         logger.fInfo { "clearImageCaches" }
         val imageCacheDir = File(context.cacheDir, "image_cache")
         imageCacheDir.deleteRecursively()
+    }
+
+    val clearMediaCaches: () -> Unit = {
+        logger.fInfo { "clearMediaCaches" }
+        MediaNetwork.clearCache(context)
     }
 
     val clearCrashLogs: () -> Unit = {
@@ -135,6 +143,19 @@ fun StorageSetting(
                 }
                 item {
                     SettingListItem(
+                        title = stringResource(R.string.settings_storage_media_cache),
+                        supportText = if (loading) stringResource(R.string.settings_storage_calculating)
+                        else "${mediaCacheSize / 1024 / 1024} MB",
+                        onClick = {
+                            clearFun = clearMediaCaches
+                            content = context.getString(R.string.settings_storage_media_cache)
+                            size = mediaCacheSize
+                            showConfirmDialog = true
+                        }
+                    )
+                }
+                item {
+                    SettingListItem(
                         title = stringResource(R.string.settings_storage_others_cache),
                         supportText = if (loading) stringResource(R.string.settings_storage_calculating)
                         //else "${updateCacheSize + libVLCCacheSize / 1024 / 1024} MB",
@@ -184,8 +205,13 @@ fun StorageSetting(
         content = content,
         size = size,
         clearFiles = {
-            clearFun?.invoke()
-            calSize()
+            val clear = clearFun
+            scope.launch(Dispatchers.IO) {
+                loading = true
+                clear?.invoke()
+                calSize()
+                loading = false
+            }
         }
     )
 }

@@ -83,7 +83,11 @@ fun LikeButton(
             }
             false
         },
-        colors = ButtonDefaults.colors(pressedContainerColor = animatedColor.value),
+        colors = ButtonDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.inverseSurface,
+            focusedContentColor = MaterialTheme.colorScheme.inverseOnSurface,
+            pressedContainerColor = animatedColor.value
+        ),
         onClick = {}
     ) {
         Icon(

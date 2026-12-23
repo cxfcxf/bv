@@ -5,6 +5,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -17,6 +18,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -41,11 +44,11 @@ import dev.aaa1115910.bv.ui.state.PlayerUiState
 import dev.aaa1115910.bv.ui.state.adjacentEpisode
 import dev.aaa1115910.bv.ui.state.SeekerState
 import dev.aaa1115910.bv.util.VideoShotImageCache
+import dev.aaa1115910.bv.util.seekStepMs
 import dev.aaa1115910.bv.util.toast
 import dev.aaa1115910.bv.viewmodel.player.DanmakuSettingAction
 import dev.aaa1115910.bv.viewmodel.player.MediaProfileSettingAction
 import dev.aaa1115910.bv.viewmodel.player.SubtitleSettingAction
-import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -59,8 +62,10 @@ fun VideoPlayerController(
 
     // play state
     isLooping: Boolean,
+    /** 用户是否希望播放，缓冲时仍为 true */
     isPlaying: Boolean,
-    
+    networkSpeed: () -> Long,
+
     // UI related state
     videoShotCache: VideoShotImageCache,
     uiState: PlayerUiState,
@@ -72,6 +77,7 @@ fun VideoPlayerController(
     onExit: () -> Unit,
     onGoTime: (time: Long) -> Unit,
     onBackToStart: () -> Unit,
+    onPlayNextNow: () -> Unit,
     onCancelSkipToNextEp: () -> Unit,
     onPlayNewVideo: (VideoListItem) -> Unit,
     onPlayAdjacentEpisode: (Boolean) -> Unit,
@@ -91,7 +97,6 @@ fun VideoPlayerController(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val logger = KotlinLogging.logger {}
 
     var showListController by remember { mutableStateOf(false) }
     var showMenuController by remember { mutableStateOf(false) }
@@ -101,207 +106,209 @@ fun VideoPlayerController(
 
     var lastPressBack by remember { mutableLongStateOf(0L) }
     var goTime by remember { mutableLongStateOf(0L) }
-
     var isSeeking by remember { mutableStateOf(false) }
-    var seekChangeCount by remember { mutableIntStateOf(0) }
-    var lastSeekChangeTime by remember { mutableLongStateOf(0L) }
+    var seekCommitJob: Job? by remember { mutableStateOf(null) }
 
-    var seekCountdown: Job? by remember { mutableStateOf(null) }
-    var hideInfoSeekControllerCountdown: Job? by remember { mutableStateOf(null) }
+    var isButtonRowFocused by remember { mutableStateOf(false) }
+    // 确认键在松开时才生效，且必须是在播放器里按下的，避免把别处按下的松开事件算进来
+    var confirmArmed by remember { mutableStateOf(false) }
+    // 每次按键递增，用来重置控件的自动隐藏倒计时
+    var interactionCount by remember { mutableIntStateOf(0) }
 
-    fun calCoefficient(): Int {
-        return if (System.currentTimeMillis() - lastSeekChangeTime < 200) {
-            seekChangeCount++
-            seekChangeCount / 5
-        } else {
-            seekChangeCount = 0
-            0
+    val controllerFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(showInfoSeekController) {
+        if (!showInfoSeekController) isButtonRowFocused = false
+    }
+
+    // 控件收起后把焦点收回来，否则之后的按键没有接收者
+    LaunchedEffect(showClickableControllers) {
+        if (!showClickableControllers) runCatching { controllerFocusRequester.requestFocus() }
+    }
+
+    // 暂停或正在拖动时控件常驻，其余情况一段时间没有按键就收起
+    LaunchedEffect(showInfoSeekController, isPlaying, isSeeking, interactionCount) {
+        if (!showInfoSeekController || !isPlaying || isSeeking) return@LaunchedEffect
+        delay(if (isButtonRowFocused) 6_000 else 4_000)
+        showInfoSeekController = false
+    }
+
+    fun commitSeek() {
+        seekCommitJob?.cancel()
+        if (!isSeeking) return
+        onGoTime(goTime)
+        isSeeking = false
+    }
+
+    fun cancelSeek() {
+        seekCommitJob?.cancel()
+        isSeeking = false
+    }
+
+    /** 连续按键只移动目标位置，停手后再真正跳转一次，避免每按一下就重新缓冲 */
+    fun scheduleSeekCommit(delayMs: Long) {
+        seekCommitJob?.cancel()
+        seekCommitJob = scope.launch {
+            delay(delayMs)
+            commitSeek()
         }
     }
 
-    fun onTimeForward() {
-        isSeeking = true
-        val targetTime = goTime + (10000 + calCoefficient() * 5000)
-        goTime =
-            if (targetTime > seekerState.value.totalDuration) seekerState.value.totalDuration else targetTime
-        lastSeekChangeTime = System.currentTimeMillis()
-        logger.info { "onTimeForward: [goTime=$goTime]" }
-    }
+    fun onSeekKey(event: KeyEvent, forward: Boolean) {
+        if (event.type == KeyEventType.KeyUp) {
+            if (isSeeking) scheduleSeekCommit(SEEK_COMMIT_AFTER_RELEASE_MS)
+            return
+        }
+        val duration = seekerState.value.totalDuration
+        if (duration <= 0) return
 
-    fun onTimeBack() {
-        isSeeking = true
-        val targetTime = goTime - (10000 + calCoefficient() * 5000)
-        goTime = if (targetTime < 0) 0 else targetTime
-        lastSeekChangeTime = System.currentTimeMillis()
-        logger.info { "onTimeBack: [goTime=$goTime]" }
-    }
-
-    fun startSeekCountdown() {
-        seekCountdown?.cancel()
-        onGoTime(goTime)
-        isSeeking = false
-    }
-
-    fun onDirectionLeft() {
-        if (!isSeeking) goTime = seekerState.value.currentTime
-        onTimeBack()
-        startSeekCountdown()
-    }
-
-    fun onDirectionRight() {
-        if (!isSeeking) goTime = seekerState.value.currentTime
-        onTimeForward()
-        startSeekCountdown()
-    }
-
-    fun onSeekGoTime() {
-        onGoTime(goTime)
-        isSeeking = false
-        if (!isPlaying) onPlay()
-        showInfoSeekController = false
-        seekCountdown?.cancel()
+        if (uiState.showSkipToNextEp) onCancelSkipToNextEp()
+        if (!isSeeking) {
+            goTime = seekerState.value.currentTime
+            isSeeking = true
+        }
+        showInfoSeekController = true
+        val step = seekStepMs(event.nativeKeyEvent.repeatCount, duration)
+        // 末尾留一点，拖到底是看结尾而不是直接触发播放结束
+        goTime = (goTime + if (forward) step else -step)
+            .coerceIn(0L, (duration - SEEK_END_MARGIN_MS).coerceAtLeast(0L))
+        // 正常由松手触发；个别遥控器收不到松开事件，靠这个兜底
+        scheduleSeekCommit(SEEK_COMMIT_FALLBACK_MS)
     }
 
     fun onPlayPause() {
-        if (isPlaying) onPause() else onPlay()
+        if (isPlaying) {
+            onPause()
+            if (!showClickableControllers) showInfoSeekController = true
+        } else {
+            onPlay()
+        }
+    }
+
+    fun onConfirm() {
+        when {
+            isSeeking -> {
+                commitSeek()
+                if (!isPlaying) onPlay()
+            }
+
+            uiState.showSkipToNextEp -> onPlayNextNow()
+            uiState.showBackToStart -> onBackToStart()
+            else -> onPlayPause()
+        }
+    }
+
+    fun handleBack() {
+        when {
+            isSeeking -> cancelSeek()
+            showClickableControllers -> {
+                showMenuController = false
+                showListController = false
+                showInfoSeekController = false
+                showRelatedVideosController = false
+            }
+
+            uiState.showSkipToNextEp -> onCancelSkipToNextEp()
+            else -> {
+                val currentTime = System.currentTimeMillis()
+                if (currentTime - lastPressBack < 3000) {
+                    onExit()
+                } else {
+                    lastPressBack = currentTime
+                    R.string.video_player_press_back_again_to_exit.toast(context)
+                }
+            }
+        }
     }
 
     fun handleKeyEvent(event: KeyEvent): Boolean {
-        // 中键需要区分短按和长按
-        val isConfirmKey =
-            event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.Spacebar
+        val isKeyUp = event.type == KeyEventType.KeyUp
+        val isFirstDown = !isKeyUp && event.nativeKeyEvent.repeatCount == 0
+        val isPanelOpen = showListController || showMenuController || showRelatedVideosController
 
-        if (event.type == KeyEventType.KeyUp && !isConfirmKey) {
-            return true
-        }
-
-        logger.info { "[${event.key} press]" }
+        // 只要焦点不在面板或按钮上，左右键就是拖动进度。
+        // 在这里统一处理，控件弹出、焦点还没落稳时的按键才不会丢
+        val isPlayerFocused = !isPanelOpen && !isButtonRowFocused
 
         when (event.key) {
-            Key.Back -> {
-                if (showClickableControllers) {
-                    showMenuController = false
-                    showListController = false
-                    showInfoSeekController = false
-                    showRelatedVideosController = false
-                } else {
-                    val currentTime = System.currentTimeMillis()
-                    if (currentTime - lastPressBack < 3000) {
-                        onExit()
-                    } else {
-                        lastPressBack = currentTime
-                        R.string.video_player_press_back_again_to_exit.toast(context)
+            Key.MediaRewind, Key.MediaFastForward -> {
+                if (!isPanelOpen) onSeekKey(event, forward = event.key == Key.MediaFastForward)
+                return true
+            }
+
+            Key.DirectionLeft, Key.DirectionRight -> if (isPlayerFocused) {
+                onSeekKey(event, forward = event.key == Key.DirectionRight)
+                return true
+            }
+
+            Key.DirectionCenter, Key.Enter, Key.Spacebar -> if (isPlayerFocused) {
+                when {
+                    isFirstDown -> confirmArmed = true
+                    isKeyUp -> {
+                        if (confirmArmed) onConfirm()
+                        confirmArmed = false
+                    }
+
+                    event.nativeKeyEvent.isLongPress && confirmArmed && !isSeeking -> {
+                        confirmArmed = false
+                        showInfoSeekController = false
+                        showMenuController = true
                     }
                 }
                 return true
             }
+        }
+
+        // 其余按键都在按下时处理，松开事件直接吃掉；确认键要留给有焦点的按钮
+        val isConfirmKey =
+            event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.Spacebar
+        if (isKeyUp) return !isConfirmKey
+
+        when (event.key) {
+            Key.Back -> {
+                if (isFirstDown) handleBack()
+                return true
+            }
 
             Key.Menu -> {
-                showInfoSeekController = false
-                showMenuController = !showMenuController
+                if (isFirstDown) {
+                    showInfoSeekController = false
+                    showMenuController = !showMenuController
+                }
                 return true
             }
 
             Key(763) -> {
+                showInfoSeekController = false
                 showMenuController = true
                 return true
             }
 
             Key.MediaPlayPause -> {
-                val wasPlaying = isPlaying
-                onPlayPause()
-                if (wasPlaying) {
-                    showInfoSeekController = true
-                    hideInfoSeekControllerCountdown?.cancel()
-                } else {
-                    hideInfoSeekControllerCountdown?.cancel()
-                    hideInfoSeekControllerCountdown = scope.launch {
-                        delay(5000)
-                        showInfoSeekController = false
-                    }
-                }
+                if (isFirstDown) onPlayPause()
                 return true
             }
 
             Key.MediaPlay -> {
-                if (!isPlaying) {
-                    onPlay()
-                    hideInfoSeekControllerCountdown?.cancel()
-                    hideInfoSeekControllerCountdown = scope.launch {
-                        delay(5000)
-                        showInfoSeekController = false
-                    }
-                }
+                if (isFirstDown && !isPlaying) onPlay()
                 return true
             }
 
             Key.MediaPause -> {
-                if (isPlaying) {
-                    onPause()
-                    showInfoSeekController = true
-                    hideInfoSeekControllerCountdown?.cancel()
-                }
+                if (isFirstDown && isPlaying) onPlayPause()
                 return true
             }
-        }
 
-        if (showClickableControllers) {
-            return false
-        } else {
-            when (event.key) {
-                Key.DirectionCenter, Key.Enter, Key.Spacebar -> {
-                    if (event.type == KeyEventType.KeyDown) {
-                        if (event.nativeKeyEvent.isLongPress) {
-                            showMenuController = true
-                        }
-                        return true
-                    } else {
-                        if (uiState.showBackToStart) {
-                            onBackToStart()
-                        } else {
-                            val wasPlaying = isPlaying
-                            onPlayPause()
-                            if (wasPlaying) {
-                                // just paused — show control bar and keep it visible
-                                showInfoSeekController = true
-                                hideInfoSeekControllerCountdown?.cancel()
-                            } else {
-                                // just resumed — start auto-hide countdown
-                                hideInfoSeekControllerCountdown?.cancel()
-                                hideInfoSeekControllerCountdown = scope.launch {
-                                    delay(5000)
-                                    showInfoSeekController = false
-                                }
-                            }
-                        }
-                        return true
-                    }
-                }
+            Key.MediaNext, Key.MediaPrevious -> {
+                if (isFirstDown) onPlayAdjacentEpisode(event.key == Key.MediaNext)
+                return true
+            }
 
-                Key.DirectionUp -> {
-                    // 上下都唤出播放控件；分P/选集改由控件里的按钮进入，
-                    // 免得上键唤出一个和当前视频未必相关的列表
-                    showInfoSeekController = true
-                    return true
-                }
-
-                Key.DirectionDown -> {
-                    showInfoSeekController = true
-                    return true
-                }
-
-                Key.MediaRewind, Key.DirectionLeft -> {
-                    if (uiState.showSkipToNextEp) onCancelSkipToNextEp()
-                    showInfoSeekController = true
-                    onDirectionLeft()
-                    return true
-                }
-
-                Key.MediaFastForward, Key.DirectionRight -> {
-                    showInfoSeekController = true
-                    onDirectionRight()
-                    return true
-                }
+            // 上下都唤出播放控件；分P/选集改由控件里的按钮进入，
+            // 免得上键唤出一个和当前视频未必相关的列表
+            Key.DirectionUp, Key.DirectionDown -> if (!showClickableControllers) {
+                showInfoSeekController = true
+                return true
             }
         }
 
@@ -311,41 +318,24 @@ fun VideoPlayerController(
     Box(
         modifier = modifier
             .background(Color.Black)
+            .focusRequester(controllerFocusRequester)
             .focusable()
             .onPreviewKeyEvent { event ->
-                // 重置 info 控制器的隐藏倒计时 (只要有按键活动就重置，暂停时保持显示)
-                if (showInfoSeekController && isPlaying) {
-                    hideInfoSeekControllerCountdown?.cancel()
-                    hideInfoSeekControllerCountdown = scope.launch {
-                        delay(5000)
-                        showInfoSeekController = false
-                    }
-                }
-                // 调用分离出去的处理函数
+                if (event.type == KeyEventType.KeyDown) interactionCount++
                 handleKeyEvent(event)
             }
     ) {
         content()
         if (BuildConfig.DEBUG) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(8.dp)
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(Color.Black.copy(alpha = 0.3f))
-            ) {
-                Text(
-                    modifier = Modifier.padding(8.dp),
-                    text = seekerState.value.debugInfo
-                )
-            }
+            DebugInfo(
+                modifier = Modifier.align(Alignment.TopStart),
+                seekerState = seekerState
+            )
         }
         if (uiState.subtitleId != -1L) {
-            val currentTime = seekerState.value.currentTime
-
             BottomSubtitle(
                 subtitleData = uiState.subtitleData,
-                currentTime = currentTime,
+                seekerState = seekerState,
                 fontSize = uiState.subtitleState.fontSize,
                 opacity = uiState.subtitleState.opacity,
                 padding = uiState.subtitleState.bottomPadding,
@@ -353,16 +343,21 @@ fun VideoPlayerController(
         }
 
         SkipTips(
-            showBackToStart = uiState.showBackToStart,
+            // 拖动时让位给预览图
+            showBackToStart = uiState.showBackToStart && !isSeeking,
             showSkipToNextEp = uiState.showSkipToNextEp,
             showPreviewTip = uiState.showPreviewTip,
+            isControllerVisible = showInfoSeekController,
         )
 
         PlayStateTips(
-            isPlaying = uiState.playerState == PlayerState.Playing,
+            // 控件里已经有播放/暂停按钮和进度，拖动时别再用大图标挡画面
+            isPaused = !uiState.playWhenReady && !isSeeking && !showInfoSeekController,
             isBuffering = uiState.isBuffering,
+            isEnded = uiState.playerState == PlayerState.Ended,
             isError = uiState.playerState is PlayerState.Error,
             errorMessage = (uiState.playerState as? PlayerState.Error)?.message,
+            networkSpeed = networkSpeed,
         )
 
         RelatedVideosController(
@@ -379,7 +374,9 @@ fun VideoPlayerController(
             show = showInfoSeekController,
             isSeeking = isSeeking,
             goTime = goTime,
-            seekerState = seekerState.value,
+            seekerState = seekerState,
+            isPlaying = isPlaying,
+            playSpeed = uiState.playSpeed,
             title = uiState.title,
             clock = uiState.clock,
             videoShot = uiState.videoShot,
@@ -387,9 +384,7 @@ fun VideoPlayerController(
             fromSeason = fromSeason,
             danmakuEnabled = uiState.danmakuState.enabledTypes.isNotEmpty(),
             isLooping = isLooping,
-            onDirectionLeft = { onDirectionLeft() },
-            onDirectionRight = { onDirectionRight() },
-            onSeekGoTime = { onSeekGoTime() },
+            onButtonRowFocusChanged = { isButtonRowFocused = it },
             onPlayPause = { onPlayPause() },
             onDanmakuSwitchChange = {
                 if (uiState.danmakuState.enabledTypes.isEmpty()) {
@@ -491,5 +486,22 @@ fun VideoPlayerController(
     }
 }
 
+/** 单独成组件，只让它自己随进度重组 */
+@Composable
+private fun DebugInfo(modifier: Modifier = Modifier, seekerState: State<SeekerState>) {
+    Box(
+        modifier = modifier
+            .padding(8.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(Color.Black.copy(alpha = 0.3f))
+    ) {
+        Text(
+            modifier = Modifier.padding(8.dp),
+            text = seekerState.value.debugInfo
+        )
+    }
+}
 
-
+private const val SEEK_COMMIT_AFTER_RELEASE_MS = 300L
+private const val SEEK_COMMIT_FALLBACK_MS = 1_200L
+private const val SEEK_END_MARGIN_MS = 2_000L

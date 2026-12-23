@@ -12,6 +12,10 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.webkit.WebViewCompat
 import de.schnettler.datastore.manager.DataStoreManager
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.disk.DiskCache
+import coil.memory.MemoryCache
 import dev.aaa1115910.biliapi.http.BiliHttpApi
 import dev.aaa1115910.biliapi.http.BiliHttpProxyApi
 import dev.aaa1115910.biliapi.http.util.BiliAppConf
@@ -32,7 +36,7 @@ import org.koin.core.logger.Level
 import org.koin.ksp.generated.module
 import org.slf4j.impl.HandroidLoggerAdapter
 
-class BVApp : Application(), KoinComponent {
+class BVApp : Application(), KoinComponent, ImageLoaderFactory {
     companion object {
         @SuppressLint("StaticFieldLeak")
         lateinit var context: Context
@@ -67,6 +71,21 @@ class BVApp : Application(), KoinComponent {
 
         BiliHttpApi.init(buvid3 = Prefs.buvid3)
     }
+
+    /**
+     * B 站图片地址内容不变，但响应头给的有效期很短，照它来会反复重新校验，
+     * 滚动列表时封面总是慢一拍，所以忽略响应头，直接用磁盘缓存。
+     */
+    override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
+        .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.2).build() }
+        .diskCache {
+            DiskCache.Builder()
+                .directory(cacheDir.resolve("image_cache"))
+                .maxSizeBytes(200L * 1024 * 1024)
+                .build()
+        }
+        .respectCacheHeaders(false)
+        .build()
 
     private fun initCoreLibraries() {
         HandroidLoggerAdapter.DEBUG = BuildConfig.DEBUG

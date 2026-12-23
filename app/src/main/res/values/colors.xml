@@ -2,4 +2,6 @@
 <resources>
     <color name="ic_launcher_background">#FFFFFF</color>
     <color name="ic_banner_background">#FFFFFF</color>
+    <!-- 与 Theme.kt 的 backgroundColor 保持一致 -->
+    <color name="window_background">#242426</color>
 </resources>

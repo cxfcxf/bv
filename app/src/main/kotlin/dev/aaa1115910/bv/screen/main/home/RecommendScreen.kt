@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,10 +33,8 @@ import dev.aaa1115910.bv.util.toWanString
 import dev.aaa1115910.bv.util.toast
 import dev.aaa1115910.bv.viewmodel.home.RecommendViewModel
 import dev.aaa1115910.bv.viewmodel.user.ToViewViewModel
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -47,7 +44,6 @@ fun RecommendScreen(
     toViewViewModel: ToViewViewModel = koinViewModel()
 ) {
     val gridState = rememberLazyGridState()
-    val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
     val onClickVideo: (UgcItem) -> Unit = { ugcItem ->
@@ -72,9 +68,7 @@ fun RecommendScreen(
                 index != null && index >= recommendViewModel.recommendVideoList.size - 20
             }
             .collect {
-                scope.launch(Dispatchers.IO) {
-                    recommendViewModel.loadMore()
-                }
+                recommendViewModel.loadMore()
             }
     }
 

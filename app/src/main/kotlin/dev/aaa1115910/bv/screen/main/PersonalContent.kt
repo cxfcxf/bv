@@ -1,27 +1,15 @@
 package dev.aaa1115910.bv.screen.main
 
-import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
+import dev.aaa1115910.bv.component.TabbedSection
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
-import androidx.compose.ui.input.key.type
 import dev.aaa1115910.bv.component.PersonalTopNavItem
-import dev.aaa1115910.bv.component.TopNav
 import dev.aaa1115910.bv.screen.user.FavoriteScreen
 import dev.aaa1115910.bv.screen.user.FollowingSeasonScreen
 import dev.aaa1115910.bv.screen.user.HistoryScreen
@@ -31,8 +19,6 @@ import dev.aaa1115910.bv.viewmodel.user.FavoriteViewModel
 import dev.aaa1115910.bv.viewmodel.user.FollowingSeasonViewModel
 import dev.aaa1115910.bv.viewmodel.user.HistoryViewModel
 import dev.aaa1115910.bv.viewmodel.user.ToViewViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -43,12 +29,8 @@ fun PersonalContent(
     toViewViewModel: ToViewViewModel = koinViewModel(),
     followingSeasonViewModel: FollowingSeasonViewModel = koinViewModel()
 ) {
-    val scope = rememberCoroutineScope()
-
-    var focusOnContent by remember { mutableStateOf(false) }
-
     val firstTab = remember { Prefs.firstPersonalTopNavItem }
-    var selectedTab by remember { mutableStateOf(firstTab) }
+    var selectedTab by rememberSaveable { mutableStateOf(firstTab) }
 
     val getReorderedItems: (PersonalTopNavItem) -> List<PersonalTopNavItem> = { item ->
         val allItems = PersonalTopNavItem.entries
@@ -85,75 +67,27 @@ fun PersonalContent(
         }
     }
 
-    //启动时刷新数据
     LaunchedEffect(Unit) {
-        scope.launch(Dispatchers.IO) {
-            favouriteViewModel.updateFolderItems()
-        }
-        scope.launch(Dispatchers.IO) {
-            historyViewModel.update()
-        }
-        scope.launch(Dispatchers.IO) {
-            toViewViewModel.update()
-        }
-        scope.launch(Dispatchers.IO) {
-            followingSeasonViewModel.loadMore()
-        }
+        // 历史和稍后再看会随观看变化，每次进入都取最新的
+        refreshPageData(PersonalTopNavItem.History)
+        refreshPageData(PersonalTopNavItem.ToView)
+        // 收藏和追番保留已加载的内容，否则每次切回来都会多加载一页
+        if (favouriteViewModel.favorites.isEmpty()) favouriteViewModel.updateFolderItems()
+        if (followingSeasonViewModel.followingSeasons.isEmpty()) followingSeasonViewModel.loadMore()
     }
 
-
-    Scaffold(
-        topBar = {
-            TopNav(
-                modifier = Modifier
-                    .focusRequester(navFocusRequester),
-                items = reorderedItems,
-                isLargePadding = !focusOnContent,
-                onSelectedChanged = { nav ->
-                    selectedTab = nav as PersonalTopNavItem
-                },
-                onClick = { nav ->
-                    refreshPageData(nav as PersonalTopNavItem)
-                }
-            )
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .padding(innerPadding)
-                .onFocusChanged { focusOnContent = it.hasFocus }
-                .onKeyEvent {
-                    if (it.key == Key.Menu) {
-                        if (it.type == KeyEventType.KeyDown) return@onKeyEvent true
-                        refreshPageData(selectedTab)
-                        navFocusRequester.requestFocus()
-                        return@onKeyEvent true
-                    }
-                    return@onKeyEvent false
-                },
-        ) {
-            Crossfade(
-                targetState = selectedTab,
-                label = "personal crossfade"
-            ) { screen ->
-                when (screen) {
-                    PersonalTopNavItem.ToView -> {
-                        ToViewScreen()
-                    }
-
-                    PersonalTopNavItem.History -> {
-                        HistoryScreen()
-                    }
-
-                    PersonalTopNavItem.Favorite -> {
-                        FavoriteScreen()
-                    }
-
-                    PersonalTopNavItem.FollowingSeason -> {
-                        FollowingSeasonScreen()
-                    }
-                }
-            }
+    TabbedSection(
+        navFocusRequester = navFocusRequester,
+        items = reorderedItems,
+        selected = selectedTab,
+        onSelectedChanged = { selectedTab = it },
+        onReload = ::refreshPageData
+    ) { tab ->
+        when (tab) {
+            PersonalTopNavItem.ToView -> ToViewScreen()
+            PersonalTopNavItem.History -> HistoryScreen()
+            PersonalTopNavItem.Favorite -> FavoriteScreen()
+            PersonalTopNavItem.FollowingSeason -> FollowingSeasonScreen()
         }
     }
 }

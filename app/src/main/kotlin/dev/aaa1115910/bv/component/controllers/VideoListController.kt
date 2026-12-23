@@ -1,9 +1,5 @@
 package dev.aaa1115910.bv.component.controllers
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,11 +74,7 @@ fun VideoListController(
         }
     }
 
-    AnimatedVisibility(
-        visible = show,
-        enter = expandHorizontally(),
-        exit = shrinkHorizontally()
-    ) {
+    if (show) {
         Surface(
             modifier = modifier,
             colors = SurfaceDefaults.colors(
@@ -118,9 +110,7 @@ fun VideoListController(
                             if (isChildSelected) expanded = true
                         }
 
-                        Column(
-                            modifier = Modifier.animateContentSize()
-                        ) {
+                        Column {
                             // 视频父项
                             val parentModifier =
                                 if (isParentSelected)

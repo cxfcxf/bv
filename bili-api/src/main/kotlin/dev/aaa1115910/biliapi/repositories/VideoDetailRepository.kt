@@ -27,9 +27,14 @@ class VideoDetailRepository(
             ViewGrpcKt.ViewCoroutineStub(channelRepository.defaultChannel!!)
         }.getOrNull()
 
+    /**
+     * @param onCidResolved 拿到 cid 后立即回调，不等点赞、历史等附加请求，
+     * 供调用方提前取流
+     */
     suspend fun getVideoDetail(
         aid: Long,
-        preferApiType: ApiType = ApiType.Web
+        preferApiType: ApiType = ApiType.Web,
+        onCidResolved: (cid: Long) -> Unit = {}
     ): VideoDetail {
         return when (preferApiType) {
             ApiType.Web -> {
@@ -40,6 +45,7 @@ class VideoDetailRepository(
                             sessData = authRepository.sessionData ?: ""
                         ).getResponseData()
                         VideoDetail.fromVideoDetail(httpVideoDetail)
+                            .also { if (!it.redirectToEp) onCidResolved(it.cid) }
                     }
 
                     //check liked, favoured, coined status...
