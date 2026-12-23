@@ -33,7 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -55,8 +57,8 @@ val LeftNaviWidth = 48.dp
 
 /**
  * 左侧导航栏。只显示图标，宽度固定，获得焦点时也不展开。
- * 从内容区按左键时落在同一高度的图标上（标签栏 -> 头像）。
- * 按右键时，头像 -> 标签栏，其余图标回到内容区原来的位置
+ * 左右键都按高度对应：标签栏 <-> 头像，列表 <-> 旁边的图标。
+ * 列表自己会记住上次停留的卡片
  */
 @Composable
 fun LeftNaviContent(
@@ -68,9 +70,9 @@ fun LeftNaviContent(
     onOpenSettings: () -> Unit,
     onShowUserPanel: () -> Unit,
     onFocusToTabs: () -> Unit,
-    onFocusToContent: () -> Unit,
     onLogin: () -> Unit
 ) {
+    val focusManager = LocalFocusManager.current
     var avatarFocused by remember { mutableStateOf(false) }
 
     Column(
@@ -83,7 +85,10 @@ fun LeftNaviContent(
                 when (keyEvent.key) {
                     Key.DirectionRight -> {
                         if (keyEvent.isKeyDown()) {
-                            if (avatarFocused) onFocusToTabs() else onFocusToContent()
+                            // 旁边没有可聚焦的内容（如列表还在加载）时也去标签栏
+                            if (avatarFocused || !focusManager.moveFocus(FocusDirection.Right)) {
+                                onFocusToTabs()
+                            }
                         }
                         true
                     }
@@ -209,7 +214,6 @@ private fun LeftNaviContentPreview() {
             onOpenSettings = {},
             onShowUserPanel = {},
             onFocusToTabs = {},
-            onFocusToContent = {},
             onLogin = {},
         )
     }
